@@ -1366,6 +1366,23 @@ auto YogaLayout::line_height(const text::TextStyle& style) -> float {
   return natural("A", single).height;
 }
 
+auto YogaLayout::offered_width(YGNodeRef laid) -> float {
+  const float own = YGNodeLayoutGetWidth(laid);
+  const YGNodeConstRef owner = YGNodeGetParent(laid);
+  if (owner == nullptr ||
+      YGNodeStyleGetFlexDirection(owner) != YGFlexDirectionColumn) {
+    return own;
+  }
+  const float inner = YGNodeLayoutGetWidth(owner) -
+                      YGNodeLayoutGetPadding(owner, YGEdgeLeft) -
+                      YGNodeLayoutGetPadding(owner, YGEdgeRight) -
+                      YGNodeLayoutGetBorder(owner, YGEdgeLeft) -
+                      YGNodeLayoutGetBorder(owner, YGEdgeRight) -
+                      YGNodeLayoutGetMargin(laid, YGEdgeLeft) -
+                      YGNodeLayoutGetMargin(laid, YGEdgeRight);
+  return inner > 0.0F ? std::min(own, inner) : own;
+}
+
 auto YogaLayout::settle_row(composition::Tree& tree,
                             const composition::Node& node, YGNodeRef laid)
     -> bool {
@@ -1383,7 +1400,7 @@ auto YogaLayout::settle_row(composition::Tree& tree,
            (!entry.carried.has_value() ||
             entry.carried->get().layout_priority == 0.0);
   });
-  float available = YGNodeLayoutGetWidth(laid) -
+  float available = offered_width(laid) -
                     YGNodeLayoutGetPadding(laid, YGEdgeLeft) -
                     YGNodeLayoutGetPadding(laid, YGEdgeRight) -
                     (YGNodeStyleGetGap(laid, YGGutterColumn) *
@@ -1423,7 +1440,7 @@ auto YogaLayout::settle_row(composition::Tree& tree,
   for (const RowText& text : row_texts_) {
     total += text.natural;
   }
-  if (row_texts_.size() >= 2 && total > available + 0.5F && available > 0.0F) {
+  if (!row_texts_.empty() && total > available + 0.5F && available > 0.0F) {
     std::ranges::sort(row_texts_, {}, &RowText::natural);
     float remaining = available;
     std::size_t count = row_texts_.size();

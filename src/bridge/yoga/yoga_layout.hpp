@@ -362,6 +362,7 @@ class YogaLayout {
 
   auto line_height(const text::TextStyle& style) -> float;
 
+  static auto offered_width(YGNodeRef laid) -> float;
   auto settle_row(composition::Tree& tree, const composition::Node& node,
                   YGNodeRef laid) -> bool;
 

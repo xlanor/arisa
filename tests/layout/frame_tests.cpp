@@ -11,12 +11,14 @@
 #include <arisa/composition/axes.hpp>
 #include <arisa/composition/modifiers.hpp>
 #include <arisa/theme/colour_value.hpp>
+#include <arisa/theme/space.hpp>
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -316,6 +318,30 @@ TEST_F(FrameTest, AGlassPanelAroundAScrollViewHugsItsContent) {
           box("dock", 40.0F, 60.0F))
           .frame({.height = 720.0F}));
   EXPECT_FLOAT_EQ(frame(*built, "panel").height, 176.0F);
+}
+
+}
+
+namespace arisa::layout {
+
+TEST_F(FrameTest, WrappedTextBesideAnIconStaysInsideItsRow) {
+  const std::string sentence =
+      "akira is an independent, unofficial client. Signing in gives it access "
+      "to your PlayStation account for remote play, your library and trophies.";
+  const auto built = laid(
+      components::VStack(
+          components::HStack(
+              components::HStackOptions{
+                  .alignment = components::VerticalAlignment::top,
+                  .spacing = theme::Space{8.0F}},
+              box("icon", 20.0F, 20.0F), components::Text(sentence).id("text"))
+              .id("row"))
+          .frame({.width = 400.0F, .alignment = Alignment::leading}));
+  const composition::Rect row = frame(*built, "row");
+  const composition::Rect text = frame(*built, "text");
+  EXPECT_LE(row.width, 400.0F);
+  EXPECT_LE(text.x + text.width, row.x + 400.0F);
+  EXPECT_FLOAT_EQ(text.x, row.x + 28.0F);
 }
 
 }
