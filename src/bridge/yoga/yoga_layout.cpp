@@ -1366,21 +1366,36 @@ auto YogaLayout::line_height(const text::TextStyle& style) -> float {
   return natural("A", single).height;
 }
 
+auto YogaLayout::widest_word(std::string_view text,
+                             const text::TextStyle& style) -> float {
+  float widest = 0.0F;
+  for (const auto word : text | std::views::split(' ')) {
+    const std::string_view piece(word.begin(), word.end());
+    if (!piece.empty()) {
+      widest = std::max(widest, natural(piece, style).width);
+    }
+  }
+  return widest;
+}
+
 auto YogaLayout::offered_width(YGNodeRef laid) -> float {
   const float own = YGNodeLayoutGetWidth(laid);
-  const YGNodeConstRef owner = YGNodeGetParent(laid);
-  if (owner == nullptr ||
-      YGNodeStyleGetFlexDirection(owner) != YGFlexDirectionColumn) {
-    return own;
+  float start = YGNodeLayoutGetLeft(laid);
+  YGNodeRef owner = YGNodeGetParent(laid);
+  while (owner != nullptr) {
+    const YGFlexDirection direction = YGNodeStyleGetFlexDirection(owner);
+    if (direction == YGFlexDirectionColumn ||
+        direction == YGFlexDirectionColumnReverse) {
+      const float room = YGNodeLayoutGetWidth(owner) -
+                         YGNodeLayoutGetPadding(owner, YGEdgeRight) -
+                         YGNodeLayoutGetBorder(owner, YGEdgeRight) - start -
+                         YGNodeLayoutGetMargin(laid, YGEdgeRight);
+      return room > 0.0F ? std::min(own, room) : own;
+    }
+    start += YGNodeLayoutGetLeft(owner);
+    owner = YGNodeGetParent(owner);
   }
-  const float inner = YGNodeLayoutGetWidth(owner) -
-                      YGNodeLayoutGetPadding(owner, YGEdgeLeft) -
-                      YGNodeLayoutGetPadding(owner, YGEdgeRight) -
-                      YGNodeLayoutGetBorder(owner, YGEdgeLeft) -
-                      YGNodeLayoutGetBorder(owner, YGEdgeRight) -
-                      YGNodeLayoutGetMargin(laid, YGEdgeLeft) -
-                      YGNodeLayoutGetMargin(laid, YGEdgeRight);
-  return inner > 0.0F ? std::min(own, inner) : own;
+  return own;
 }
 
 auto YogaLayout::settle_row(composition::Tree& tree,
@@ -1433,7 +1448,8 @@ auto YogaLayout::settle_row(composition::Tree& tree,
     row_texts_.push_back(RowText{
         .slot = slot,
         .natural =
-            natural(text->get().text, text->get().style).width + padding});
+            natural(text->get().text, text->get().style).width + padding,
+        .widest = widest_word(text->get().text, text->get().style) + padding});
   }
   std::optional<float> level;
   float total = 0.0F;
@@ -1457,7 +1473,9 @@ auto YogaLayout::settle_row(composition::Tree& tree,
   bool changed = false;
   for (const RowText& text : row_texts_) {
     const std::optional<float> cap =
-        level.has_value() && text.natural > *level ? level : std::nullopt;
+        level.has_value() && text.natural > *level
+            ? std::optional<float>{std::max(*level, text.widest)}
+            : std::nullopt;
     changed = text.slot.get().set_cap(cap) || changed;
   }
   return changed;

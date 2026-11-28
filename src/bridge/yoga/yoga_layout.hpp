@@ -363,6 +363,8 @@ class YogaLayout {
   auto line_height(const text::TextStyle& style) -> float;
 
   static auto offered_width(YGNodeRef laid) -> float;
+  auto widest_word(std::string_view text, const text::TextStyle& style)
+      -> float;
   auto settle_row(composition::Tree& tree, const composition::Node& node,
                   YGNodeRef laid) -> bool;
 
@@ -692,6 +694,7 @@ class YogaLayout {
   struct RowText {
     std::reference_wrapper<YogaSlot> slot;
     float natural{0.0F};
+    float widest{0.0F};
   };
 
   std::shared_ptr<YogaSlot::ConfigHandle> config_;

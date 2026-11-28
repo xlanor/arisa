@@ -56,6 +56,7 @@
 #include <arisa/provider/input/buttons.hpp>
 #include <arisa/structure/form.hpp>
 #include <arisa/structure/form_style.hpp>
+#include <arisa/structure/section.hpp>
 #include <arisa/theme/colour_value.hpp>
 
 #include <focus_fixture.hpp>
@@ -902,6 +903,42 @@ TEST_F(ControlsParityTest, CircularGaugeTakesATintAndSizesListEveryCase) {
   };
   Application application = start(providers, Host{&probe, &build});
   EXPECT_TRUE(shows(application, "Battery"));
+}
+
+TEST_F(ControlsParityTest, AnIconedNoticeWrapsInsideItsFormSection) {
+  provider::headless::HeadlessProviderFactory providers;
+  fonts(providers);
+  Probe probe;
+  const Build build = [](Probe&, composition::Context&) {
+    std::vector<composition::Element> notice;
+    notice.push_back(
+        components::HStack(
+            components::HStackOptions{
+                .alignment = components::VerticalAlignment::top,
+                .spacing = theme::space::sm},
+            components::Image(components::Image::SystemName{"warning"})
+                .id("icon"),
+            components::Text(
+                "akira is an independent, unofficial client. Signing in gives "
+                "it access to your PlayStation account for remote play, your "
+                "library and trophies. Your sign-in stays on this Switch and "
+                "is sent only to PlayStation's own servers, never to akira's "
+                "developers or anyone else. The source code is available to "
+                "audit under the AGPLv3.")
+                .font(theme::Font::callout)
+                .id("text"))
+            .id("row"));
+    return structure::Form(structure::Section(structure::Section::Labels{},
+                                              std::move(notice)));
+  };
+  Application application = start(providers, Host{&probe, &build});
+  const composition::Rect row = frame_of(application, "row");
+  const composition::Rect icon = frame_of(application, "icon");
+  const composition::Rect text = frame_of(application, "text");
+  EXPECT_LE(text.x + text.width, row.x + row.width + 0.5F);
+  EXPECT_GE(text.x, icon.x + icon.width);
+  EXPECT_LE(row.x + row.width, 1280.0F);
+  EXPECT_LE(row.width + 2.0F * row.x, 1280.0F + 0.5F);
 }
 
 }
