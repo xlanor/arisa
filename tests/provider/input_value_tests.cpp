@@ -17,7 +17,7 @@ TEST(ButtonsTest, AddsRemovesAndMerges) {
   EXPECT_EQ(pressed | Buttons{Button::plus},
             (Buttons{Button::a, Button::zl, Button::plus}));
   EXPECT_TRUE(Buttons{}.empty());
-  EXPECT_EQ(all_buttons.size(), 18U);
+  EXPECT_EQ(all_buttons.size(), 20U);
 }
 
 TEST(InputTuningTest, DefaultsAndRejectsOutOfRangeDeadzones) {

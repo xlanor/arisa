@@ -47,8 +47,10 @@ auto HintBar::glyph(provider::Button button) noexcept -> std::string_view {
       return "";
     case provider::Button::right_stick:
       return "";
-    case provider::Button::sl:
-    case provider::Button::sr:
+    case provider::Button::left_sl:
+    case provider::Button::left_sr:
+    case provider::Button::right_sl:
+    case provider::Button::right_sr:
       return {};
   }
   return "";
@@ -88,9 +90,11 @@ auto HintBar::name(provider::Button button) noexcept -> std::string_view {
       return "LS";
     case provider::Button::right_stick:
       return "RS";
-    case provider::Button::sl:
+    case provider::Button::left_sl:
+    case provider::Button::right_sl:
       return "SL";
-    case provider::Button::sr:
+    case provider::Button::left_sr:
+    case provider::Button::right_sr:
       return "SR";
   }
   return "?";

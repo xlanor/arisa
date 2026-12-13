@@ -387,13 +387,17 @@ TEST_F(InputBlockTest, ACaptureReadsSideButtonsAndRawSticks) {
   Application application = start(providers_, counter(presses_));
   ButtonCapture capture = application.capture_buttons();
   provider::InputFrame frame;
-  frame.pads[1] = provider::PadState{.connected = true,
-                                     .buttons = {Button::sl, Button::sr},
-                                     .left = {.x = -0.9F, .y = 0.1F},
-                                     .right = {.x = 0.0F, .y = 0.8F}};
+  frame.pads[1] =
+      provider::PadState{.connected = true,
+                         .buttons = {Button::left_sl, Button::right_sr},
+                         .left = {.x = -0.9F, .y = 0.1F},
+                         .right = {.x = 0.0F, .y = 0.8F}};
   providers_.input().push(frame);
   frames(application, 1);
-  EXPECT_EQ(capture.held(1), (provider::Buttons{Button::sl, Button::sr}));
+  EXPECT_EQ(capture.held(1),
+            (provider::Buttons{Button::left_sl, Button::right_sr}));
+  EXPECT_FALSE(capture.held(1).contains(Button::left_sr));
+  EXPECT_FALSE(capture.held(1).contains(Button::right_sl));
   const provider::PadState raw = capture.pad(1);
   EXPECT_TRUE(raw.connected);
   EXPECT_LT(raw.left.x, -0.5F);

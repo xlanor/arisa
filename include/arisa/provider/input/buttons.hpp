@@ -24,8 +24,10 @@ enum class Button : std::uint8_t {
   dpad_right,
   left_stick,
   right_stick,
-  sl,
-  sr,
+  left_sl,
+  left_sr,
+  right_sl,
+  right_sr,
 };
 
 inline constexpr std::array all_buttons{
@@ -34,7 +36,8 @@ inline constexpr std::array all_buttons{
     Button::zl,          Button::zr,         Button::plus,
     Button::minus,       Button::dpad_up,    Button::dpad_down,
     Button::dpad_left,   Button::dpad_right, Button::left_stick,
-    Button::right_stick, Button::sl,         Button::sr,
+    Button::right_stick, Button::left_sl,    Button::left_sr,
+    Button::right_sl,    Button::right_sr,
 };
 
 class Buttons {

@@ -263,10 +263,10 @@ auto HorizonInput::translate_buttons(std::uint64_t held) noexcept -> Buttons {
       {HidNpadButton_Right, Button::dpad_right},
       {HidNpadButton_StickL, Button::left_stick},
       {HidNpadButton_StickR, Button::right_stick},
-      {HidNpadButton_LeftSL, Button::sl},
-      {HidNpadButton_RightSL, Button::sl},
-      {HidNpadButton_LeftSR, Button::sr},
-      {HidNpadButton_RightSR, Button::sr},
+      {HidNpadButton_LeftSL, Button::left_sl},
+      {HidNpadButton_LeftSR, Button::left_sr},
+      {HidNpadButton_RightSL, Button::right_sl},
+      {HidNpadButton_RightSR, Button::right_sr},
   }};
   Buttons buttons;
   for (const auto& [bit, button] : mapping) {
