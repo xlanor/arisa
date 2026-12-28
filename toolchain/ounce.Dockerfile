@@ -1,4 +1,4 @@
-ARG BASE=switch-ui-devkita64:r30-gcc16.1
+ARG BASE=switch-ui-devkita64:r31-gcc16.2
 FROM ${BASE}
 
 ARG OUNCE_SDK_SHA256=30d28d0909a0a60b4de87930d773ac9770530d70a1b9b3acd3b0491579368a9b
@@ -15,7 +15,7 @@ RUN echo "${OUNCE_SDK_SHA256}  /tmp/ounce-sdk.tar.xz" | sha256sum -c - \
  && test -f /opt/devkitpro/portlibs/switch2/lib/libvulkan.a \
  && test ! -L /opt/devkitpro/libnx \
  && test -f /opt/devkitpro/libnx/lib/libnx.a \
- && /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx '16.1.0'
+ && /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx '16.2.0'
 
 COPY ounce-smoke /opt/toolchain-ounce-smoke
 RUN cmake -S /opt/toolchain-ounce-smoke -B /tmp/ounce-smoke -G Ninja \
@@ -25,7 +25,7 @@ RUN cmake -S /opt/toolchain-ounce-smoke -B /tmp/ounce-smoke -G Ninja \
  && rm -rf /tmp/ounce-smoke
 
 LABEL org.opencontainers.image.title="switch-ui-devkita64-ounce" \
-      toolchain.devkitA64="r30-1" \
-      toolchain.gcc="16.1.0" \
+      toolchain.devkitA64="r31-1" \
+      toolchain.gcc="16.2.0" \
       toolchain.ounce-sdk="20261113" \
       toolchain.ounce-sdk.sha256="${OUNCE_SDK_SHA256}"

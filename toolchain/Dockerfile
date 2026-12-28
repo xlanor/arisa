@@ -5,8 +5,8 @@ RUN dkp-pacman -Syu --noconfirm \
  && dkp-pacman -Scc --noconfirm \
  && dkp-pacman -Q > /opt/devkitpro/package-manifest.txt
 
-RUN test "$(dkp-pacman -Q devkitA64 | cut -d' ' -f2)" = "r30-1" \
- && /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx '16.1.0'
+RUN test "$(dkp-pacman -Q devkitA64 | cut -d' ' -f2)" = "r31-1" \
+ && /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx '16.2.0'
 
 COPY smoke /opt/toolchain-smoke
 RUN cmake -S /opt/toolchain-smoke -B /tmp/smoke -G Ninja \
@@ -16,6 +16,6 @@ RUN cmake -S /opt/toolchain-smoke -B /tmp/smoke -G Ninja \
  && rm -rf /tmp/smoke
 
 LABEL org.opencontainers.image.title="switch-ui-devkita64" \
-      toolchain.devkitA64="r30-1" \
-      toolchain.gcc="16.1.0" \
+      toolchain.devkitA64="r31-1" \
+      toolchain.gcc="16.2.0" \
       toolchain.base="devkitpro/devkita64:20260219"

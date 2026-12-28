@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 
-DOCKER_IMAGE = "switch-ui-devkita64:r30-gcc16.1"
+DOCKER_IMAGE = "switch-ui-devkita64:r31-gcc16.2"
 DEVKIT_ADDR2LINE = "/opt/devkitpro/devkitA64/bin/aarch64-none-elf-addr2line"
 HOMEBREW_SYMBOLIZER = "/opt/homebrew/opt/llvm/bin/llvm-symbolizer"
 ADDRESS = r"([0-9a-fA-F]{16})"

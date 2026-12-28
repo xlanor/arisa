@@ -4,9 +4,9 @@ arisa builds for two consoles. `nx` is the Switch 1: libnx, deko3d and devkitPro
 
 ## Images
 
-Both targets compile with arisa's own toolchain, devkitA64 r30 with GCC 16.1, never with stock devkitA64. `toolchain/Dockerfile` builds `switch-ui-devkita64:r30-gcc16.1`, and `make switch-image` derives `switch-ui-devkita64:r30-gcc16.1-ccache` from it by adding ccache. That image builds nx.
+Both targets compile with arisa's own toolchain, devkitA64 r31 with GCC 16.2, never with stock devkitA64. `toolchain/Dockerfile` builds `switch-ui-devkita64:r31-gcc16.2`, and `make switch-image` derives `switch-ui-devkita64:r31-gcc16.2-ccache` from it by adding ccache. That image builds nx.
 
-`toolchain/ounce.Dockerfile` builds the ounce image, `switch-ui-devkita64:r30-gcc16.1-ounce20261113`, from the same base. It adds ccache and glslang, checks the SDK archive against its pinned sha256, unpacks it into `/opt/devkitpro` next to libnx without replacing or linking libnx, and builds `toolchain/ounce-smoke`, a C++23 NRO that links libounce and OunceVK's `libvulkan.a`, so a GCC 16 link failure against the prebuilt SDK fails the image build. `make ounce-image` builds it on first use; the SDK archive is read from `OUNCE_SDK_DIR`, which defaults to `~/Documents/projects/sdk-ounce`, through a named build context so the archive never enters the repository.
+`toolchain/ounce.Dockerfile` builds the ounce image, `switch-ui-devkita64:r31-gcc16.2-ounce20261113`, from the same base. It adds ccache and glslang, checks the SDK archive against its pinned sha256, unpacks it into `/opt/devkitpro` next to libnx without replacing or linking libnx, and builds `toolchain/ounce-smoke`, a C++23 NRO that links libounce and OunceVK's `libvulkan.a`, so a GCC 16 link failure against the prebuilt SDK fails the image build. `make ounce-image` builds it on first use; the SDK archive is read from `OUNCE_SDK_DIR`, which defaults to `~/Documents/projects/sdk-ounce`, through a named build context so the archive never enters the repository.
 
 ## Presets and make targets
 

@@ -40,7 +40,7 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     env:
-      SWITCH_BASE_IMAGE: switch-ui-devkita64:r30-gcc16.1
+      SWITCH_BASE_IMAGE: switch-ui-devkita64:r31-gcc16.2
       DEVKITA64_IMAGE: ${{ vars.ARISA_DEVKITA64_IMAGE }}
     steps:
       - uses: actions/checkout@v4
@@ -57,10 +57,10 @@ jobs:
           context: toolchain
           tags: ${{ env.SWITCH_BASE_IMAGE }}
           load: true
-          cache-from: type=gha,scope=devkita64-r30-gcc16.1
-          cache-to: type=gha,mode=max,scope=devkita64-r30-gcc16.1
+          cache-from: type=gha,scope=devkita64-r31-gcc16.2
+          cache-to: type=gha,mode=max,scope=devkita64-r31-gcc16.2
       - name: Check the toolchain pin
-        run: docker run --rm "$SWITCH_BASE_IMAGE" sh -c '/opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx 16.1.0'
+        run: docker run --rm "$SWITCH_BASE_IMAGE" sh -c '/opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx 16.2.0'
       - uses: actions/cache@v4
         with:
           path: build/.ccache-switch
@@ -81,7 +81,7 @@ jobs:
     if: vars.ARISA_OUNCE_IMAGE != '' || vars.ARISA_OUNCE_SDK_URL != ''
     runs-on: ubuntu-24.04
     env:
-      SWITCH_BASE_IMAGE: switch-ui-devkita64:r30-gcc16.1
+      SWITCH_BASE_IMAGE: switch-ui-devkita64:r31-gcc16.2
       DEVKITA64_IMAGE: ${{ vars.ARISA_DEVKITA64_IMAGE }}
       OUNCE_PUBLISHED_IMAGE: ${{ vars.ARISA_OUNCE_IMAGE }}
       OUNCE_SDK_URL: ${{ vars.ARISA_OUNCE_SDK_URL }}
@@ -94,7 +94,7 @@ jobs:
         run: |
           sdk="$(sed -n 's/^OUNCE_SDK_VERSION := //p' Makefile)"
           test -n "$sdk"
-          echo "image=switch-ui-devkita64:r30-gcc16.1-ounce$sdk" >> "$GITHUB_OUTPUT"
+          echo "image=switch-ui-devkita64:r31-gcc16.2-ounce$sdk" >> "$GITHUB_OUTPUT"
       - name: Pull the published ounce image
         if: env.OUNCE_PUBLISHED_IMAGE != ''
         env:
@@ -114,8 +114,8 @@ jobs:
           context: toolchain
           tags: ${{ env.SWITCH_BASE_IMAGE }}
           load: true
-          cache-from: type=gha,scope=devkita64-r30-gcc16.1
-          cache-to: type=gha,mode=max,scope=devkita64-r30-gcc16.1
+          cache-from: type=gha,scope=devkita64-r31-gcc16.2
+          cache-to: type=gha,mode=max,scope=devkita64-r31-gcc16.2
       - name: Fetch the ounce SDK archive
         if: env.OUNCE_PUBLISHED_IMAGE == ''
         run: |
@@ -131,7 +131,7 @@ jobs:
       - name: Check the toolchain pin and the SDK
         env:
           OUNCE_IMAGE: ${{ steps.names.outputs.image }}
-        run: docker run --rm "$OUNCE_IMAGE" sh -c '/opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx 16.1.0 && test -f /opt/devkitpro/libounce/cmake/Switch2.cmake'
+        run: docker run --rm "$OUNCE_IMAGE" sh -c '/opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc -dumpversion | grep -qx 16.2.0 && test -f /opt/devkitpro/libounce/cmake/Switch2.cmake'
       - uses: actions/cache@v4
         with:
           path: build/.ccache-ounce

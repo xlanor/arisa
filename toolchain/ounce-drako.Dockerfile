@@ -1,4 +1,4 @@
-ARG BASE=switch-ui-devkita64:r30-gcc16.1-ounce20261113
+ARG BASE=switch-ui-devkita64:r31-gcc16.2-ounce20261113
 FROM ${BASE}
 
 ARG DRAKO3D_COMMIT=d1f05077667d0eabdd39d8a65483ffcec51807c2
