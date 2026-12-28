@@ -426,7 +426,7 @@ TEST_F(ControlsTest, StepperHalvesAreIndependentTargets) {
             controls::ClosedRange<int>{.lower_bound = 0, .upper_bound = 6})
             .frame({.width = 300.0F})
             .id("stepper"),
-        button("after"));
+        button("after", 300.0F));
   };
   Application application = start(providers, Host{&probe, &build});
   const std::string lower{controls::Stepper::lower_key};

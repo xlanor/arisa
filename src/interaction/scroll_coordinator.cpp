@@ -682,49 +682,46 @@ auto ScrollCoordinator::within(const composition::Tree& tree,
   return false;
 }
 
+auto ScrollCoordinator::snapped(const Container& container, float start,
+                                float length, float view, float wanted)
+    -> float {
+  const Scroller::Metrics& metrics = container.scroller.metrics();
+  if (metrics.behavior == composition::ScrollTargetBehavior::paging &&
+      view > 0.0F) {
+    return std::floor(start / view) * view;
+  }
+  if (metrics.behavior != composition::ScrollTargetBehavior::view_aligned) {
+    return wanted;
+  }
+  std::optional<float> best;
+  for (const float target : metrics.targets) {
+    const bool fits =
+        start - target >= -0.5F && start + length - target <= view + 0.5F;
+    if (fits && (!best.has_value() ||
+                 std::abs(target - wanted) < std::abs(*best - wanted))) {
+      best = target;
+    }
+  }
+  return best.value_or(wanted);
+}
+
 auto ScrollCoordinator::desired(const Container& container,
                                 const composition::Rect& rect,
-                                std::optional<motion::UnitPoint> anchor,
-                                float margin) const -> composition::Point {
-  const Scroller& scroller = container.scroller;
-  const composition::Point current = scroller.target();
-  const composition::Point limit = scroller.limit();
-  const composition::ScrollTargetBehavior behavior =
-      scroller.metrics().behavior;
+                                std::optional<motion::UnitPoint> anchor) const
+    -> composition::Point {
+  const composition::Point current = container.scroller.target();
+  const composition::Point limit = container.scroller.limit();
   const auto along = [&](float start, float length, float view, float now_at,
                          float upper, float anchor_at, bool primary) -> float {
-    float wanted = now_at;
     if (anchor.has_value()) {
-      wanted = start + (anchor_at * length) - (anchor_at * view);
-    } else {
-      const float lower_bound = start + length + margin - view;
-      const float upper_bound = start - margin;
-      if (length + (2.0F * margin) > view) {
-        wanted = upper_bound;
-      } else {
-        wanted = std::clamp(now_at, lower_bound, upper_bound);
-      }
-      if (primary && std::abs(wanted - now_at) > 0.5F) {
-        if (behavior == composition::ScrollTargetBehavior::paging &&
-            view > 0.0F) {
-          wanted = std::floor(start / view) * view;
-        } else if (behavior ==
-                   composition::ScrollTargetBehavior::view_aligned) {
-          const std::vector<float>& aligned = scroller.metrics().targets;
-          std::optional<float> best;
-          for (const float target : aligned) {
-            const bool fits = start - target >= -0.5F &&
-                              start + length - target <= view + 0.5F;
-            if (fits && (!best.has_value() || std::abs(target - wanted) <
-                                                  std::abs(*best - wanted))) {
-              best = target;
-            }
-          }
-          if (best.has_value()) {
-            wanted = *best;
-          }
-        }
-      }
+      return std::clamp(start + (anchor_at * length) - (anchor_at * view), 0.0F,
+                        upper);
+    }
+    float wanted = length > view
+                       ? start
+                       : std::clamp(now_at, start + length - view, start);
+    if (primary && std::abs(wanted - now_at) > 0.5F) {
+      wanted = snapped(container, start, length, view, wanted);
     }
     return std::clamp(wanted, 0.0F, upper);
   };
@@ -743,12 +740,62 @@ auto ScrollCoordinator::desired(const Container& container,
   return result;
 }
 
+auto ScrollCoordinator::settled(const Scroller& scroller)
+    -> composition::Point {
+  return scroller.animating() ? scroller.target() : scroller.offset();
+}
+
+auto ScrollCoordinator::focal(
+    const Container& container, const composition::Rect& rect,
+    std::optional<composition::MoveCommandDirection> heading,
+    const SpatialSearch::Extremes& extremes) -> composition::Point {
+  using Direction = composition::MoveCommandDirection;
+  const composition::Rect& seen = container.visible;
+  const composition::Point current = settled(container.scroller);
+  const composition::Point limit = container.scroller.limit();
+  const auto along = [&](float start, float length, float view, float now_at,
+                         float upper, Direction backward, bool first, bool last,
+                         bool primary) -> float {
+    const float end = start + length;
+    if (length > view) {
+      return std::clamp(heading == backward ? end - view : start, 0.0F, upper);
+    }
+    if (last && start >= upper) {
+      return upper;
+    }
+    if (first && end <= view) {
+      return 0.0F;
+    }
+    const float middle = (start + end) * 0.5F;
+    float wanted = std::clamp(now_at, middle - (view * (1.0F - resting_band)),
+                              middle - (view * resting_band));
+    wanted = std::clamp(wanted, end - view, start);
+    if (primary && std::abs(wanted - now_at) > 0.5F) {
+      wanted = std::round(snapped(container, start, length, view, wanted));
+    } else if (wanted != now_at) {
+      wanted = std::round(wanted);
+    }
+    return std::clamp(wanted, 0.0F, upper);
+  };
+  const bool vertical = container.axes.contains(composition::Axis::vertical);
+  composition::Point result = current;
+  if (container.axes.contains(composition::Axis::horizontal)) {
+    result.x =
+        along(rect.x - seen.x, rect.width, seen.width, current.x, limit.x,
+              Direction::left, extremes.left, extremes.right, !vertical);
+  }
+  if (vertical) {
+    result.y =
+        along(rect.y - seen.y, rect.height, seen.height, current.y, limit.y,
+              Direction::up, extremes.top, extremes.bottom, true);
+  }
+  return result;
+}
+
+template <class Aim, class Carry>
 auto ScrollCoordinator::bring(const composition::Tree& tree,
                               composition::NodeId from, composition::Rect rect,
-                              std::optional<motion::UnitPoint> anchor,
-                              float margin,
-                              std::optional<motion::Animation> animation,
-                              std::chrono::nanoseconds now) -> bool {
+                              const Aim& aim, const Carry& carry) -> bool {
   bool moved = false;
   for (const composition::NodeId id : enclosing(tree, from)) {
     Container& container = containers_.at(id);
@@ -758,11 +805,12 @@ auto ScrollCoordinator::bring(const composition::Tree& tree,
     if (const auto node = tree.node(id)) {
       container.visible = visible_of(node->get(), container.viewport);
     }
-    const composition::Point wanted = desired(container, rect, anchor, margin);
-    const composition::Point current = container.scroller.target();
-    if (std::abs(wanted.x - current.x) > 0.5F ||
+    const composition::Point wanted = aim(id, container, rect);
+    const composition::Point current = settled(container.scroller);
+    if (container.scroller.decelerating() ||
+        std::abs(wanted.x - current.x) > 0.5F ||
         std::abs(wanted.y - current.y) > 0.5F) {
-      container.scroller.animate(wanted, animation, now);
+      carry(container, wanted);
       moved = true;
     }
     rect.x -= wanted.x;
@@ -781,15 +829,27 @@ auto ScrollCoordinator::bring(const composition::Tree& tree,
   return moved;
 }
 
-auto ScrollCoordinator::reveal(const composition::Tree& tree,
-                               composition::NodeId focused, float margin,
-                               std::chrono::nanoseconds now) -> bool {
+auto ScrollCoordinator::reveal(
+    const composition::Tree& tree, composition::NodeId focused,
+    std::optional<composition::MoveCommandDirection> heading,
+    const Extremes& extremes, std::chrono::nanoseconds now) -> bool {
   const auto node = tree.node(focused);
   if (!node.has_value()) {
     return false;
   }
-  return bring(tree, focused, node->get().frame(), std::nullopt, margin,
-               follow(), now);
+  return bring(
+      tree, focused, node->get().frame(),
+      [heading, &extremes](composition::NodeId id, const Container& container,
+                           const composition::Rect& rect) {
+        return focal(container, rect, heading, extremes(id));
+      },
+      [now](Container& container, composition::Point target) {
+        if (container.presented) {
+          container.scroller.follow(target, now);
+        } else {
+          container.scroller.open(target);
+        }
+      });
 }
 
 void ScrollCoordinator::requests(composition::Tree& tree,
@@ -800,12 +860,18 @@ void ScrollCoordinator::requests(composition::Tree& tree,
   }
   std::erase_if(pending_, [&](Pending& pending) {
     const composition::ScrollRequest& request = pending.request;
-    const std::optional<motion::Animation>& animation =
-        request.transaction.animation();
+    const auto aim = [this, &request](composition::NodeId,
+                                      const Container& container,
+                                      const composition::Rect& rect) {
+      return desired(container, rect, request.anchor);
+    };
+    const auto carry = [&request, now](Container& container,
+                                       composition::Point target) {
+      container.scroller.animate(target, request.transaction.animation(), now);
+    };
     if (const auto found = tree.find(request.target, request.within)) {
       const auto node = tree.node(*found);
-      if (bring(tree, *found, node->get().frame(), request.anchor, 0.0F,
-                animation, now)) {
+      if (bring(tree, *found, node->get().frame(), aim, carry)) {
         report.changed = true;
       }
       return true;
@@ -815,8 +881,7 @@ void ScrollCoordinator::requests(composition::Tree& tree,
         continue;
       }
       if (const auto estimated = tree.locate(lazy.node, request.target)) {
-        if (bring(tree, lazy.node, *estimated, request.anchor, 0.0F, animation,
-                  now)) {
+        if (bring(tree, lazy.node, *estimated, aim, carry)) {
           report.changed = true;
         }
         report.changed = true;
@@ -864,9 +929,12 @@ void ScrollCoordinator::step(composition::Tree& tree,
     container.scroller.advance(now);
     const composition::Point shift = alignment_shift(container);
     const composition::Point scrolled = container.scroller.offset();
+    const composition::Point rested = settled(container.scroller);
     const composition::ScrollPresentation presentation{
         .offset = composition::Point{.x = scrolled.x - shift.x,
                                      .y = scrolled.y - shift.y},
+        .resting = composition::Point{.x = rested.x - shift.x,
+                                      .y = rested.y - shift.y},
         .indicators = container.scroller.indicators(now),
         .indicator_axes = container.indicator_axes};
     tree.present_scroll(id, presentation);
@@ -877,6 +945,7 @@ void ScrollCoordinator::step(composition::Tree& tree,
       report.changed = true;
     }
     container.published = presentation;
+    container.presented = container.measured;
     const composition::ScrollGeometry geometry = geometry_of(container);
     const composition::ScrollPhase phase = container.scroller.phase(now);
     const auto node = tree.node(id);

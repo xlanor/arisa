@@ -73,7 +73,7 @@ class InputRouter {
   static constexpr std::chrono::milliseconds type_select_timeout{1000};
 
   explicit InputRouter(InteractionOptions options = {}) noexcept
-      : options_(options), engine_(SpatialSearch{options.alignment_bias}) {}
+      : options_(options) {}
 
   auto update(const provider::InputFrame& input, composition::Tree& tree,
               provider::SurfaceScale scale, std::chrono::nanoseconds now,
@@ -155,6 +155,8 @@ class InputRouter {
   }
 
  private:
+  static constexpr float followed_margin = 24.0F;
+
   struct Gamepad {
     provider::Buttons buttons{};
     provider::Buttons physical{};
@@ -332,6 +334,9 @@ class InputRouter {
   bool touch_focus_{false};
   StickNavigation stick_;
   PressTracker navigation_;
+  PressTracker::Cadence cadence_{PressTracker::Cadence::buttons};
+  std::optional<composition::MoveCommandDirection> travelled_;
+  bool recycled_{false};
   std::optional<composition::MoveCommandDirection> heading_;
   std::array<PressTracker, provider::all_buttons.size()> trackers_{};
   std::array<std::optional<Binding>, provider::all_buttons.size()> bindings_{};

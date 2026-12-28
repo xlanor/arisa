@@ -11,46 +11,55 @@ namespace arisa::interaction {
 
 class SpatialSearch {
  public:
-  static constexpr float default_alignment_bias = 2.0F;
-  static constexpr float aligned_minor_share = 0.025F;
-  static constexpr float edge_tolerance = 0.5F;
+  static constexpr float edge_tolerance = 0.05F;
 
-  constexpr explicit SpatialSearch(
-      float alignment_bias = default_alignment_bias) noexcept
-      : alignment_bias_(alignment_bias < 0.0F ? 0.0F : alignment_bias) {}
+  struct Extremes {
+    bool left{true};
+    bool right{true};
+    bool top{true};
+    bool bottom{true};
+  };
 
-  auto nearest(const composition::Rect& from,
-               composition::MoveCommandDirection direction,
-               std::span<const composition::Rect> candidates) const
-      -> std::optional<std::size_t>;
+  static auto extremes(const composition::Rect& of,
+                       std::span<const composition::Rect> among) noexcept
+      -> Extremes;
 
-  static auto closest(const composition::Rect& from,
+  static auto nearest(const composition::Rect& from,
+                      composition::MoveCommandDirection direction,
                       std::span<const composition::Rect> candidates)
       -> std::optional<std::size_t>;
 
-  static auto gap(const composition::Rect& from,
-                  composition::MoveCommandDirection direction,
-                  const composition::Rect& candidate) noexcept -> float;
+  static auto closest(const composition::Rect& from,
+                      composition::MoveCommandDirection direction,
+                      std::span<const composition::Rect> candidates)
+      -> std::optional<std::size_t>;
 
   static auto qualifies(const composition::Rect& from,
                         composition::MoveCommandDirection direction,
                         const composition::Rect& candidate) noexcept -> bool;
 
-  constexpr auto alignment_bias() const noexcept -> float {
-    return alignment_bias_;
-  }
-
  private:
-  struct Score {
-    bool aligned{false};
-    float distance{0.0F};
+  struct Reach {
+    float near{0.0F};
+    float far{0.0F};
+    float start{0.0F};
+    float end{0.0F};
   };
 
-  auto score(const composition::Rect& from,
-             composition::MoveCommandDirection direction,
-             const composition::Rect& candidate) const noexcept -> Score;
+  struct Score {
+    float gap{0.0F};
+    float drift{0.0F};
 
-  float alignment_bias_;
+    auto beats(const Score& other) const noexcept -> bool;
+  };
+
+  static auto facing(const composition::Rect& rect,
+                     composition::MoveCommandDirection direction) noexcept
+      -> Reach;
+
+  static auto score(const composition::Rect& from,
+                    composition::MoveCommandDirection direction,
+                    const composition::Rect& candidate) noexcept -> Score;
 };
 
 }

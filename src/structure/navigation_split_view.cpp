@@ -456,7 +456,7 @@ auto NavigationSplitView::Content::middle(composition::Context& context,
              components::HStackOptions{
                  .alignment = components::VerticalAlignment::top,
                  .spacing = theme::space::none},
-             std::move(column).id(content_id),
+             std::move(column).focus_section().id(content_id),
              components::ZStack()
                  .frame({.width = separator_width,
                          .max_height = composition::infinity})
@@ -639,6 +639,7 @@ auto NavigationSplitView::Content::body(composition::Context& context) const
   if (rail) {
     column = std::move(column).label_style(components::IconOnlyLabelStyle{});
   }
+  column = std::move(column).focus_section();
   if (hidden) {
     column = std::move(column).opacity(0.0F).disabled(true);
   }
@@ -655,6 +656,7 @@ auto NavigationSplitView::Content::body(composition::Context& context) const
                   .max_height = composition::infinity,
                   .alignment = composition::Alignment::leading})
           .flex_shrink(1.0F)
+          .focus_section()
           .id(detail_id);
   const theme::Insets around =
       hidden ? theme::Insets{}

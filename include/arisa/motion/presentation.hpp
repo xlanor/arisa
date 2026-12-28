@@ -170,6 +170,8 @@ class Presentation {
 
   auto animating() const noexcept -> bool;
 
+  auto arriving() const noexcept -> bool;
+
   auto frame_rate() const noexcept -> std::optional<double>;
 
   auto unhinted_channel() const noexcept -> std::optional<std::string_view>;

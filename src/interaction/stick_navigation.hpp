@@ -22,10 +22,6 @@ class StickNavigation {
   static auto dominant(provider::Stick stick) noexcept
       -> composition::MoveCommandDirection;
 
-  static auto along(provider::Stick stick,
-                    composition::MoveCommandDirection direction) noexcept
-      -> float;
-
   std::optional<composition::MoveCommandDirection> held_;
 };
 

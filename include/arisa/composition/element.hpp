@@ -1460,6 +1460,8 @@ class Element {
 
   auto focus_section() && -> Element;
 
+  auto focus_rows() && -> Element;
+
   auto disabled(bool is_disabled = true) && -> Element;
 
   auto focus_effect_disabled(bool disabled = true) && -> Element;

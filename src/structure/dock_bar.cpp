@@ -224,7 +224,9 @@ auto DockBar::Content::body(composition::Context& context) const
           .focus_section();
   if (selected < items_.size()) {
     dock = std::move(dock)
-               .default_focus(focus, selected)
+               .default_focus(
+                   focus, selected,
+                   composition::DefaultFocusEvaluationPriority::user_initiated)
                .on_change(selected, [focus, selected] {
                  const std::optional<std::size_t>& held = focus.get();
                  if (held.has_value() && *held != selected) {

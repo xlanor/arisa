@@ -98,6 +98,7 @@ struct Interactions {
   std::shared_ptr<const PresentationOptions> presentation;
   std::optional<ExclusiveFrame::Options> exclusive_frame;
   bool focus_section{false};
+  bool focus_rows{false};
   std::optional<Scope> focus_scope;
   std::optional<Namespace::ID> prefers_default_focus;
   std::vector<std::unique_ptr<FocusRequest>> focused;

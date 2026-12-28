@@ -41,9 +41,11 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -165,6 +167,28 @@ class ScrollTest : public ScrollFixture {
     return Reading{std::move(log),
                    std::make_shared<const Reading::Make>(std::move(make))};
   }
+
+  class Opening final : public composition::Component {
+   public:
+    static constexpr composition::FocusState<int> field{"field"};
+
+    auto operator==(const Opening&) const -> bool = default;
+
+    auto body(composition::Context& context) const -> Element override {
+      const auto focus = context.state(field);
+      std::vector<Element> rows;
+      for (int index = 0; index < 30; ++index) {
+        rows.push_back(components::Button(std::format("{}", index), [] {})
+                           .frame({.width = 280.0F, .height = 40.0F})
+                           .focused(focus, index)
+                           .id(std::format("b{}", index)));
+      }
+      return components::ScrollView(
+                 components::VStack(std::move(rows)).default_focus(focus, 20))
+          .frame({.width = 300.0F, .height = 300.0F})
+          .id("scroll");
+    }
+  };
 };
 
 TEST_F(ScrollTest, TouchDragScrollsWithoutLayout) {
@@ -330,7 +354,88 @@ TEST_F(ScrollTest, FocusFollowAnimatesItemIntoViewWithAMarginAndNoLayout) {
   EXPECT_GT(settled, midway);
   const float bottom =
       top_of(application, "b8") + frame_of(application, "b8").height;
-  EXPECT_NEAR(bottom, 400.0F - 24.0F, 0.6F);
+  EXPECT_NEAR(bottom, 300.0F + 25.0F, 0.6F);
+}
+
+TEST_F(ScrollTest, TheFirstFocusStartsInPlaceAndLaterFocusGlides) {
+  provider::headless::HeadlessProviderFactory providers;
+  Application application = start(providers, Opening{});
+  ASSERT_EQ(focused_key(application), "b20");
+  const float opened = offset(application, "scroll").y;
+  EXPECT_GT(opened, 0.0F);
+  settle(providers, application);
+  EXPECT_NEAR(offset(application, "scroll").y, opened, 0.5F);
+  for (int press = 0; press < 4; ++press) {
+    providers.input().push(pad({Button::dpad_down}));
+    step(providers, application);
+    providers.input().push(pad({}));
+    step(providers, application);
+  }
+  const float gliding = offset(application, "scroll").y;
+  settle(providers, application);
+  EXPECT_GT(gliding, opened);
+  EXPECT_GT(offset(application, "scroll").y, gliding + 1.0F);
+}
+
+TEST_F(ScrollTest, EveryRecordedFocusScrollSettlesWhereUIKitSettles) {
+  struct Scene {
+    float viewport{0.0F};
+    float length{0.0F};
+    float spacing{0.0F};
+    int count{0};
+
+    auto operator==(const Scene&) const -> bool = default;
+  };
+  std::ifstream recorded{ARISA_UIKIT_FOCUS};
+  ASSERT_TRUE(recorded.is_open());
+  std::optional<Scene> scene;
+  std::unique_ptr<provider::headless::HeadlessProviderFactory> providers;
+  std::optional<Application> application;
+  int compared = 0;
+  for (std::string line; std::getline(recorded, line);) {
+    std::istringstream fields{line};
+    std::string kind;
+    Scene next;
+    std::string direction;
+    std::string item;
+    float settled = 0.0F;
+    fields >> kind;
+    if (kind != "scroll") {
+      continue;
+    }
+    fields >> next.viewport >> next.length >> next.spacing >> next.count >>
+        direction >> item >> settled;
+    if (scene != next) {
+      scene = next;
+      std::vector<Element> rows;
+      for (int index = 0; index < next.count; ++index) {
+        rows.push_back(components::Button(std::format("{}", index), [] {})
+                           .frame({.width = 280.0F, .height = next.length})
+                           .id(std::format("b{}", index)));
+      }
+      application.reset();
+      providers =
+          std::make_unique<provider::headless::HeadlessProviderFactory>();
+      application.emplace(start(
+          *providers,
+          components::ScrollView(
+              components::VStack(
+                  components::VStackOptions{.spacing = next.spacing},
+                  std::move(rows))
+                  .padding(theme::Edge::vertical, theme::Space{next.spacing}))
+              .frame({.width = 300.0F, .height = next.viewport})
+              .id("scroll")));
+    }
+    providers->input().push(
+        pad({direction == "down" ? Button::dpad_down : Button::dpad_up}));
+    providers->input().push(pad({}));
+    frames(*application, 2);
+    settle(*providers, *application);
+    EXPECT_EQ(focused_key(*application), std::format("b{}", item)) << line;
+    EXPECT_NEAR(offset(*application, "scroll").y, settled, 0.5F) << line;
+    ++compared;
+  }
+  EXPECT_GT(compared, 30);
 }
 
 TEST_F(ScrollTest, ProxyScrollsToAnchorsAndAnimatesInsideWithAnimation) {
@@ -397,9 +502,8 @@ TEST_F(ScrollTest, LazyStacksFillTheProposedWidthOfAVerticalScrollView) {
               stack(components::HorizontalAlignment::center, "centre", false)),
           scroller(
               stack(components::HorizontalAlignment::leading, "lead", false)),
-          scroller(
-              stack(components::HorizontalAlignment::leading, "fill", true)
-                  .padding(theme::Space{10.0F})))
+          scroller(stack(components::HorizontalAlignment::leading, "fill", true)
+                       .padding(theme::Space{10.0F})))
           .frame({.width = 900.0F, .height = 400.0F}));
   frames(application, 3);
   const composition::Rect centre = frame_of(application, "centre");
@@ -439,25 +543,17 @@ TEST_F(ScrollTest, LazyStackBuildsOnlyTheVisibleWindow) {
 
 TEST_F(ScrollTest, FocusPastTheLastBuiltRowMaterialisesTheNextOne) {
   provider::headless::HeadlessProviderFactory providers;
-  Application application =
-      start(providers, scroller(lazy(1000, 0.0F, 0)),
-            interaction::InteractionOptions{.focus_scroll_margin = 0.0F});
+  Application application = start(providers, scroller(lazy(1000, 0.0F, 0)));
   frames(application, 3);
   EXPECT_FALSE(node_of(application, "row-10").has_value());
-  ASSERT_TRUE(node_of(application, "row-9").has_value());
-  for (int move = 0; move < 9; ++move) {
+  for (int move = 1; move <= 14; ++move) {
     providers.input().push(pad({Button::dpad_down}));
     providers.input().push(pad({}));
-    frames(application, 2);
+    frames(application, 4);
+    EXPECT_EQ(focused_key(application), std::format("row-{}", move));
   }
-  EXPECT_EQ(focused_key(application), "row-9");
-  EXPECT_FALSE(node_of(application, "row-10").has_value());
-  providers.input().push(pad({Button::dpad_down}));
-  providers.input().push(pad({}));
-  frames(application, 4);
-  EXPECT_EQ(focused_key(application), "row-10");
   settle(providers, application);
-  EXPECT_NEAR(top_of(application, "row-10") + 40.0F, 400.0F, 0.6F);
+  EXPECT_NEAR(top_of(application, "row-14") + 20.0F, 300.0F, 0.6F);
 }
 
 TEST_F(ScrollTest, RecycledRowsComeBackWithFreshStateAndIdentity) {
@@ -826,9 +922,7 @@ TEST_F(ScrollTest, ScrollContainersFollowRevisionChanges) {
 
 TEST_F(ScrollTest, LazyRowsEnteringMidFlingStayFocusable) {
   provider::headless::HeadlessProviderFactory providers;
-  Application application =
-      start(providers, scroller(lazy(1000, 0.0F, 0)),
-            interaction::InteractionOptions{.focus_scroll_margin = 0.0F});
+  Application application = start(providers, scroller(lazy(1000, 0.0F, 0)));
   frames(application, 3);
   ASSERT_FALSE(node_of(application, "row-12").has_value());
   const composition::Rect viewport = frame_of(application, "scroll");
@@ -843,10 +937,15 @@ TEST_F(ScrollTest, LazyRowsEnteringMidFlingStayFocusable) {
   ASSERT_GT(offset(application, "scroll").y, 300.0F);
   const auto& engine = application.interaction().engine();
   const std::uint64_t collections = engine.collections();
+  providers.input().push(pad({Button::dpad_down}));
+  step(providers, application);
+  providers.input().push(pad({}));
+  step(providers, application);
   const std::string landed = focused_key(application);
   ASSERT_TRUE(landed.starts_with("row-"));
   int index = std::stoi(landed.substr(4));
   const int from = index;
+  const float caught = offset(application, "scroll").y;
   while (index < from + 8) {
     providers.input().push(pad({Button::dpad_down}));
     step(providers, application);
@@ -855,6 +954,7 @@ TEST_F(ScrollTest, LazyRowsEnteringMidFlingStayFocusable) {
     ++index;
     EXPECT_EQ(focused_key(application), std::format("row-{}", index));
   }
+  EXPECT_LT(offset(application, "scroll").y, caught + 400.0F);
   EXPECT_GE(index, 10);
   EXPECT_GT(engine.collections(), collections);
   settle(providers, application);
@@ -898,6 +998,30 @@ TEST_F(ScrollTest, RightStickScrollsTheFocusedScrollView) {
   }
   EXPECT_GT(offset(application, "scroll").y, 100.0F);
   EXPECT_LT(offset(application, "scroll").y, 200.0F);
+}
+
+TEST_F(ScrollTest, ADirectionAfterStickScrollingContinuesFromWhatIsShown) {
+  for (const bool recycles : {false, true}) {
+    provider::headless::HeadlessProviderFactory providers;
+    Application application =
+        start(providers, scroller(recycles ? lazy(200, 0.0F, 0) : list(200)));
+    frames(application, 3);
+    provider::InputFrame tilted = pad({});
+    tilted.pads[0].right = provider::Stick{.x = 0.0F, .y = -1.0F};
+    for (int index = 0; index < 60; ++index) {
+      providers.input().push(tilted);
+      step(providers, application);
+    }
+    providers.input().push(pad({}));
+    settle(providers, application);
+    const float rested = offset(application, "scroll").y;
+    EXPECT_GT(rested, 1000.0F) << recycles;
+    providers.input().push(pad({Button::dpad_down}));
+    providers.input().push(pad({}));
+    frames(application, 4);
+    settle(providers, application);
+    EXPECT_NEAR(offset(application, "scroll").y, rested, 120.0F) << recycles;
+  }
 }
 
 TEST_F(ScrollTest, IndicatorsFadeOutAndTheLoopRests) {

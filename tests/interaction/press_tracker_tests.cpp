@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <vector>
 
 namespace arisa::interaction {
 
@@ -44,21 +45,50 @@ TEST_F(PressTrackerTest, PressFiresOnceAndRepeatsAfterTheDelay) {
   EXPECT_EQ(pressed.repeats, 0U);
   EXPECT_TRUE(tracker.held());
   EXPECT_FALSE(tracker.repeating());
-  EXPECT_EQ(repeats_until(tracker, milliseconds{399}, tuning), 0U);
-  EXPECT_EQ(tracker.update(true, milliseconds{400}, tuning).repeats, 1U);
+  EXPECT_EQ(repeats_until(tracker, milliseconds{499}, tuning), 0U);
+  EXPECT_EQ(tracker.update(true, milliseconds{500}, tuning).repeats, 1U);
   EXPECT_TRUE(tracker.repeating());
 }
 
-TEST_F(PressTrackerTest, RepeatsAccelerateToTheMinimumInterval) {
+TEST_F(PressTrackerTest, ButtonsRepeatOnTheUIKitSchedule) {
   PressTracker tracker;
   const provider::NavigationTuning tuning;
   static_cast<void>(tracker.update(true, milliseconds{0}, tuning));
-  EXPECT_EQ(repeats_until(tracker, milliseconds{1000}, tuning), 10U);
-  EXPECT_EQ(repeats_until(tracker, milliseconds{1000}, tuning), 0U);
-  PressTracker steady;
-  static_cast<void>(steady.update(true, milliseconds{0}, tuning));
-  static_cast<void>(steady.update(true, milliseconds{1000}, tuning));
-  EXPECT_EQ(steady.update(true, milliseconds{1400}, tuning).repeats, 10U);
+  std::vector<std::int64_t> fired;
+  for (milliseconds now{1}; now <= milliseconds{1200}; ++now) {
+    if (tracker.update(true, now, tuning).repeats > 0U) {
+      fired.push_back(now.count());
+    }
+  }
+  EXPECT_EQ(fired, (std::vector<std::int64_t>{500, 700, 850, 950, 1050, 1150}));
+}
+
+TEST_F(PressTrackerTest, AStickWaitsOnceThenQuickensOverTwoSeconds) {
+  PressTracker tracker;
+  const provider::NavigationTuning tuning;
+  static_cast<void>(tracker.update(true, milliseconds{0}, tuning,
+                                   PressTracker::Cadence::stick));
+  std::vector<std::int64_t> fired;
+  for (milliseconds now{1}; now <= milliseconds{3000}; ++now) {
+    if (tracker.update(true, now, tuning, PressTracker::Cadence::stick)
+            .repeats > 0U) {
+      fired.push_back(now.count());
+    }
+  }
+  ASSERT_GT(fired.size(), 8U);
+  EXPECT_EQ(fired[0], 300);
+  EXPECT_EQ(fired[1], 400);
+  EXPECT_EQ(fired[2], 500);
+  EXPECT_EQ(fired.back() - fired[fired.size() - 2], 50);
+}
+
+TEST_F(PressTrackerTest, ALateFrameRepeatsOnlyOnce) {
+  PressTracker tracker;
+  const provider::NavigationTuning tuning;
+  static_cast<void>(tracker.update(true, milliseconds{0}, tuning));
+  EXPECT_EQ(tracker.update(true, milliseconds{2000}, tuning).repeats, 1U);
+  EXPECT_EQ(tracker.update(true, milliseconds{2199}, tuning).repeats, 0U);
+  EXPECT_EQ(tracker.update(true, milliseconds{2200}, tuning).repeats, 1U);
 }
 
 TEST_F(PressTrackerTest, ReleaseReturnsToIdleAndRestartsTiming) {
@@ -71,8 +101,8 @@ TEST_F(PressTrackerTest, ReleaseReturnsToIdleAndRestartsTiming) {
   EXPECT_TRUE(released.released);
   EXPECT_FALSE(tracker.held());
   EXPECT_TRUE(tracker.update(true, milliseconds{600}, tuning).pressed);
-  EXPECT_EQ(tracker.update(true, milliseconds{900}, tuning).repeats, 0U);
-  EXPECT_EQ(tracker.update(true, milliseconds{1000}, tuning).repeats, 1U);
+  EXPECT_EQ(tracker.update(true, milliseconds{1099}, tuning).repeats, 0U);
+  EXPECT_EQ(tracker.update(true, milliseconds{1100}, tuning).repeats, 1U);
 }
 
 TEST_F(PressTrackerTest, LongPressFiresOncePerHold) {

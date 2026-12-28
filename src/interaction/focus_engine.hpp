@@ -41,12 +41,10 @@ class FocusEngine {
   struct Synchronisation {
     bool changed{false};
     std::optional<MoveOutcome> deferred;
+    bool recycled{false};
   };
 
   static constexpr int deferral_frames = 3;
-
-  explicit FocusEngine(SpatialSearch search = SpatialSearch{}) noexcept
-      : search_(search) {}
 
   auto synchronise(composition::Tree& tree) -> Synchronisation;
 
@@ -71,6 +69,8 @@ class FocusEngine {
                       composition::NodeId container,
                       const composition::Rect& viewport)
       -> std::optional<composition::NodeId>;
+
+  auto extremes(composition::NodeId container) const -> SpatialSearch::Extremes;
 
   auto focused() const noexcept -> std::optional<composition::NodeId> {
     return focused_;
@@ -109,12 +109,24 @@ class FocusEngine {
     composition::ElementType type;
     const composition::MatchedGeometry::Key* matched{nullptr};
     Span chain{};
+    std::int32_t z{0};
   };
 
   struct Section {
     std::optional<composition::NodeId> parent;
     composition::Rect frame{};
     Span chain{};
+    std::int32_t z{0};
+  };
+
+  enum class CoverKind : std::uint8_t { surface, section, item, layer };
+
+  struct Cover {
+    composition::NodeId id{0};
+    CoverKind kind{CoverKind::surface};
+    std::int32_t z{0};
+    Span chain{};
+    composition::Rect frame{};
   };
 
   struct Declaration {
@@ -124,8 +136,9 @@ class FocusEngine {
 
   struct Record {
     composition::NodeId node{0};
-    std::optional<composition::NodeId> parent;
-    std::vector<composition::NodeId> sections;
+    std::vector<composition::NodeId> ancestors;
+    std::vector<composition::NodeId> neighbours;
+    std::optional<composition::NodeId> recycler;
     composition::Rect frame{};
     std::optional<composition::ElementKey> key;
     std::vector<std::size_t> path;
@@ -137,6 +150,12 @@ class FocusEngine {
   struct Restore {
     composition::NodeId trap{0};
     std::optional<composition::NodeId> saved;
+    std::optional<Record> record;
+  };
+
+  struct Return {
+    composition::NodeId panel{0};
+    composition::NodeId saved{0};
   };
 
   struct Pending {
@@ -151,21 +170,19 @@ class FocusEngine {
     std::int32_t z{0};
   };
 
-  struct Goal {
-    composition::NodeId node{0};
-    bool vertical{true};
-    float center{0.0F};
-  };
-
   struct Walk {
     composition::NodeId section{0};
     std::int32_t layer{0};
     bool disabled{false};
     bool hidden{false};
+    bool inert{false};
+    bool arriving{false};
     bool prefers{false};
     const composition::ElementKey* key{nullptr};
     std::size_t path_base{0};
     composition::Point scrolled{};
+    composition::Point travelling{};
+    composition::Point displaced{};
   };
 
   struct Stamp {
@@ -191,6 +208,8 @@ class FocusEngine {
     composition::NodeId id{0};
     bool section{false};
     composition::Rect frame{};
+    Span chain{};
+    std::int32_t z{0};
   };
 
   void collect(const composition::Tree& tree);
@@ -242,6 +261,10 @@ class FocusEngine {
   auto shown(const composition::Tree& tree, composition::NodeId id,
              Span chain) const -> std::optional<composition::Rect>;
 
+  static auto destination(const composition::Tree& tree,
+                          const composition::Node& node)
+      -> std::optional<composition::Rect>;
+
   void refresh(const composition::Tree& tree);
 
   auto index_of(composition::NodeId id) const -> std::optional<std::size_t>;
@@ -278,21 +301,13 @@ class FocusEngine {
       std::optional<composition::DefaultFocusEvaluationPriority> only) const
       -> std::optional<composition::NodeId>;
 
-  auto remembered(composition::NodeId section) const
-      -> std::optional<composition::NodeId>;
-
   auto preferred(const composition::Tree& tree,
                  composition::NodeId section) const
       -> std::optional<composition::NodeId>;
 
   auto enter(const composition::Tree& tree, composition::NodeId section,
-             const composition::Rect& from,
-             composition::MoveCommandDirection direction) const
-      -> std::optional<composition::NodeId>;
-
-  auto nearest_inside(composition::NodeId container,
-                      std::optional<composition::NodeId> section,
-                      const composition::Rect& from) const
+             const Entry& from, composition::MoveCommandDirection direction,
+             std::span<const Cover> lids) const
       -> std::optional<composition::NodeId>;
 
   auto first_inside(composition::NodeId container) const
@@ -302,17 +317,10 @@ class FocusEngine {
                composition::MoveCommandDirection direction) const
       -> std::optional<composition::NodeId>;
 
-  static auto along(composition::MoveCommandDirection direction) noexcept
-      -> bool;
-
-  auto aimed(const Entry& current,
-             composition::MoveCommandDirection direction) const
-      -> composition::Rect;
-
-  void aim(composition::NodeId from, composition::NodeId to,
-           composition::MoveCommandDirection direction);
-
   auto recover(const composition::Tree& tree)
+      -> std::optional<composition::NodeId>;
+
+  auto survivor(const Record& record, std::size_t depth) const
       -> std::optional<composition::NodeId>;
 
   auto by_key(const Record& record) const -> std::optional<composition::NodeId>;
@@ -323,16 +331,37 @@ class FocusEngine {
   auto replacement(const Record& record) const
       -> std::optional<composition::NodeId>;
 
-  auto leads(composition::NodeId section, const Entry& current,
-             composition::MoveCommandDirection direction) const -> bool;
+  static auto unit(const Entry& entry) -> Unit;
+
+  static auto surfaced(const composition::Node& node) -> bool;
+
+  auto lids(const composition::Tree& tree) const -> std::vector<Cover>;
+
+  auto shared_scroller(Span left, Span right) const
+      -> std::optional<composition::NodeId>;
+
+  auto uncovered(const composition::Tree& tree, const Unit& unit,
+                 std::span<const Cover> lids, Span from) const
+      -> std::vector<composition::Rect>;
+
+  static auto outside(const composition::Rect& frame,
+                      const composition::Rect& lid)
+      -> std::vector<composition::Rect>;
+
+  auto floats(const composition::Tree& tree, const Cover& cover,
+              const Entry& before) const -> bool;
+
+  void remember(const composition::Tree& tree, const Entry& entry,
+                composition::NodeId before);
+
+  auto returned() -> std::optional<composition::NodeId>;
+
+  auto adjacent(composition::NodeId container,
+                const composition::Rect& from) const
+      -> std::optional<composition::NodeId>;
 
   static auto underlies(const composition::Rect& section,
                         const composition::Rect& from) noexcept -> bool;
-
-  static auto ahead(const composition::Rect& section,
-                    const composition::Rect& from,
-                    composition::MoveCommandDirection direction) noexcept
-      -> composition::Rect;
 
   static auto overlap(const composition::Rect& left,
                       const composition::Rect& right) noexcept -> float;
@@ -340,6 +369,11 @@ class FocusEngine {
   static auto scoped(const composition::Node& node,
                      composition::Namespace::ID scope)
       -> std::optional<composition::NodeId>;
+
+  auto neighbour(const Record& record) const
+      -> std::optional<composition::NodeId>;
+
+  void trace(const composition::Tree& tree, std::size_t index, Record& record);
 
   void confine(const composition::Tree& tree);
 
@@ -355,9 +389,9 @@ class FocusEngine {
 
   void publish(composition::Tree& tree);
 
-  SpatialSearch search_;
   std::optional<composition::NodeId> focused_;
   bool dormant_{false};
+  bool recycled_{false};
   composition::NodeId root_{0};
   composition::NodeId horizon_{0};
   std::size_t order_{0};
@@ -376,17 +410,16 @@ class FocusEngine {
   std::vector<std::size_t> paths_;
   std::vector<composition::Namespace::ID> scopes_;
   std::vector<Trap> traps_;
+  std::vector<Cover> covers_;
+  std::vector<Return> returns_;
   std::vector<composition::NodeId> bound_;
   std::vector<Declaration> defaults_;
-  std::flat_map<composition::NodeId, composition::NodeId> memory_;
   std::optional<Record> record_;
-  std::optional<Record> pending_restore_;
   std::vector<Restore> restores_;
   std::flat_set<std::pair<composition::NodeId, std::size_t>> requested_;
   std::optional<Pending> pending_;
   std::optional<std::vector<std::int32_t>> kept_;
   std::optional<composition::NodeId> exclusive_owner_;
-  std::optional<Goal> goal_;
 };
 
 }

@@ -393,6 +393,12 @@ class GalleryFixture : public ScrollFixture {
     return false;
   }
 
+  static auto resume(Application& application, composition::NodeId node)
+      -> bool {
+    return const_cast<interaction::InputRouter&>(application.interaction())
+        .focus(application.root().tree(), node);
+  }
+
   static auto traverse(provider::headless::HeadlessProviderFactory& providers,
                        Application& application) -> Traversal {
     Edges edges;
@@ -403,6 +409,9 @@ class GalleryFixture : public ScrollFixture {
       }
     };
     std::vector<composition::NodeId> lazy_rows;
+    bool climbing = false;
+    const auto start = application.interaction().focused();
+    const bool entered = start.has_value() && in_page(application, *start);
     for (int guard = 0; guard < 2000; ++guard) {
       const auto here = application.interaction().focused();
       if (!here.has_value()) {
@@ -413,6 +422,9 @@ class GalleryFixture : public ScrollFixture {
       if (lazy(application, *here)) {
         if (!std::ranges::contains(lazy_rows, *here)) {
           lazy_rows.push_back(*here);
+          if (lazy_rows.size() > lazy_sample && !climbing) {
+            known.fill(*here);
+          }
         }
         if (lazy_rows.size() >= lazy_sample && !known[0].has_value()) {
           known[0] = *here;
@@ -449,9 +461,23 @@ class GalleryFixture : public ScrollFixture {
           }
         }
         if (!step.has_value()) {
-          break;
+          const bool resumed =
+              entered &&
+              std::ranges::any_of(edges, [&application](const auto& each) {
+                return std::ranges::any_of(each.second,
+                                           [](const auto& edge) {
+                                             return !edge.has_value();
+                                           }) &&
+                       resume(application, each.first);
+              });
+          if (!resumed) {
+            break;
+          }
+          run(providers, application, 2);
+          continue;
         }
       }
+      climbing = directions[*step] == provider::Button::dpad_up;
       press(providers, application, directions[*step]);
       run(providers, application, 2);
       const auto there = application.interaction().focused();

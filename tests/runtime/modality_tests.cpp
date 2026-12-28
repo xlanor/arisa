@@ -135,7 +135,7 @@ TEST_F(ModalityTest, KeyboardArrowsNavigate) {
             composition::InputModality::keyboard_and_pointer);
 }
 
-TEST_F(ModalityTest, HeldDirectionRepeatsWithAcceleration) {
+TEST_F(ModalityTest, HeldDirectionRepeatsOnTheUIKitSchedule) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = start(providers, Long{});
   EXPECT_EQ(focused_key(application), "i0");
@@ -144,10 +144,10 @@ TEST_F(ModalityTest, HeldDirectionRepeatsWithAcceleration) {
   EXPECT_EQ(focused_key(application), "i1");
   hold(providers, application, pad({Button::dpad_down}),
        std::chrono::milliseconds{1000});
-  EXPECT_EQ(focused_key(application), "i12");
+  EXPECT_EQ(focused_key(application), "i6");
 }
 
-TEST_F(ModalityTest, StickNavigationHonoursDeadzoneAndHysteresis) {
+TEST_F(ModalityTest, StickNavigationFollowsTheDominantAxis) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = start(providers, Long{});
   hold(providers, application, pad({}, provider::Stick{.x = 0.05F, .y = -0.1F}),
@@ -163,7 +163,7 @@ TEST_F(ModalityTest, StickNavigationHonoursDeadzoneAndHysteresis) {
   providers.input().push(pad({}));
   frames(application, 8);
   const std::vector<provider::SoundRole> sounds = providers.audio().played();
-  EXPECT_EQ(std::ranges::count(sounds, provider::SoundRole::focus_error), 0);
+  EXPECT_EQ(std::ranges::count(sounds, provider::SoundRole::focus_error), 1);
   EXPECT_EQ(focused_key(application), "i2");
 }
 

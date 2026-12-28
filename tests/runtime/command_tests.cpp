@@ -204,7 +204,7 @@ TEST_F(CommandTest, RepeatAndLongPressVariants) {
   Application application = start(providers, Bubbling{&counters});
   hold(providers, application, pad({Button::zr}),
        std::chrono::milliseconds{1000});
-  EXPECT_EQ(counters.fast, 11);
+  EXPECT_EQ(counters.fast, 5);
   hold(providers, application, pad({Button::zl}),
        std::chrono::milliseconds{300});
   EXPECT_EQ(counters.held, 0);

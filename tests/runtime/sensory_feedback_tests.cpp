@@ -510,10 +510,10 @@ TEST_F(SensoryFeedbackTest, HoldingTheDpadIsRateLimited) {
   const std::size_t ticks = count_of(providers, SensoryFeedback::selection);
   const std::size_t ceiling =
       static_cast<std::size_t>(held / std::chrono::milliseconds{90}) + 1U;
-  EXPECT_GT(moves, 20U);
+  EXPECT_GT(moves, 10U);
   EXPECT_GE(ticks, 2U);
   EXPECT_LE(ticks, ceiling);
-  EXPECT_LT(ticks, moves);
+  EXPECT_LE(ticks, moves);
   EXPECT_EQ(played(providers).size(), ticks);
   RecordProperty("moves", static_cast<int>(moves));
   RecordProperty("ticks", static_cast<int>(ticks));

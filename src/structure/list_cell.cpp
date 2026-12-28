@@ -606,6 +606,11 @@ auto ListCell::Content::body(composition::Context& context) const
                               theme::Shape::rounded(theme::radius::card, true));
     if (selectable && !multiple) {
       body = selecting->row(std::move(body), traits_.tag);
+      const std::shared_ptr<const controls::ContextMenu::ForSelection>& menu =
+          context.environment(controls::ContextMenu::selection);
+      if (menu == nullptr || !menu->has_primary() || editing) {
+        body = selecting->confirming(std::move(body), traits_.tag);
+      }
     }
   }
   if (picking) {

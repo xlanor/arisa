@@ -241,12 +241,14 @@ TEST_F(LocalizationRuntimeTest, FrameworkStringsComeFromTheBundledTables) {
 TEST_F(LocalizationRuntimeTest, LinksStepInReadingOrderRightToLeft) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = start(
-      providers, rtl(components::VStack(button("above", 120.0F, 30.0F),
-                                        components::Text::markdown(
-                                            "[one](https://example.com/1) and "
-                                            "[two](https://example.com/2)")
-                                            .id("links"))
-                         .frame({.width = 600.0F})));
+      providers,
+      rtl(components::VStack(
+              button("above", 120.0F, 30.0F),
+              components::Text::markdown("[one](https://example.com/1) and "
+                                         "[two](https://example.com/2)")
+                  .frame({.width = 200.0F, .height = 30.0F})
+                  .id("links"))
+              .frame({.width = 600.0F})));
   press(providers, application, provider::Button::dpad_down);
   ASSERT_EQ(focused_key(application), "links");
   const auto node = node_named(application, "links");
@@ -260,13 +262,15 @@ TEST_F(LocalizationRuntimeTest, LinksStepInReadingOrderRightToLeft) {
 
 TEST_F(LocalizationRuntimeTest, EnteringFromTheTrailingSideSelectsTheLastLink) {
   provider::headless::HeadlessProviderFactory providers;
-  Application application = start(
-      providers, components::HStack(components::Text::markdown(
-                                        "[one](https://example.com/1) and "
-                                        "[two](https://example.com/2)")
-                                        .id("links"),
-                                    button("after", 80.0F, 30.0F))
-                     .frame({.width = 600.0F}));
+  Application application =
+      start(providers,
+            components::HStack(
+                components::Text::markdown("[one](https://example.com/1) and "
+                                           "[two](https://example.com/2)")
+                    .frame({.width = 200.0F, .height = 30.0F})
+                    .id("links"),
+                button("after", 80.0F, 30.0F))
+                .frame({.width = 600.0F}));
   press(providers, application, provider::Button::dpad_right);
   press(providers, application, provider::Button::dpad_right);
   press(providers, application, provider::Button::dpad_right);
@@ -378,7 +382,8 @@ TEST_F(LocalizationRuntimeTest, BoldTextWidensTextLikeSemibold) {
   EXPECT_FLOAT_EQ(width("bold"), width("semibold"));
 }
 
-TEST_F(LocalizationRuntimeTest, HighContrastIsABundledThemeWithAStrongHighlight) {
+TEST_F(LocalizationRuntimeTest,
+       HighContrastIsABundledThemeWithAStrongHighlight) {
   const theme::Theme contrasted = theme::Theme::high_contrast();
   EXPECT_EQ(contrasted.name(), theme::Theme::high_contrast_name);
   EXPECT_EQ(contrasted.focus_ring().style,

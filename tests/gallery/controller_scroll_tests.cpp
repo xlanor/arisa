@@ -452,7 +452,7 @@ TEST_P(GallerySafeAreaTest, ContentRestsBetweenTheBarsAndFocusStaysClear) {
     EXPECT_NEAR(area.y + area.height, bottom - 0.5F, 1.0F);
   }
   press(providers, application, provider::Button::dpad_right);
-  run(providers, application, 20);
+  run(providers, application, 60);
   for (int step = 0; step < 40; ++step) {
     const auto focused = application.interaction().focused();
     if (focused.has_value() &&

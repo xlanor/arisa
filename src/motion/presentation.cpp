@@ -635,6 +635,11 @@ auto Presentation::velocity(Property property) const noexcept
   return channels_[static_cast<std::size_t>(property)].velocity;
 }
 
+auto Presentation::arriving() const noexcept -> bool {
+  return (appearance_.has_value() && !appearance_->removing) ||
+         in_flight(Property::frame) || morphing_;
+}
+
 auto Presentation::animating() const noexcept -> bool {
   const bool channels = std::ranges::any_of(
       channels_,

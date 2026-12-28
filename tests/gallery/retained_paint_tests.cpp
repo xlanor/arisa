@@ -710,10 +710,10 @@ TEST_F(GalleryRetainedPaintTest, ASpinnerRecordsOnlyItsOwnNodes) {
 
 TEST_F(GalleryRetainedPaintTest, ASidebarCapsuleSpringRecordsOnlyTheCapsule) {
   for (const bool glass : {false, true}) {
-    Twin twin{Look{.page = examples::GalleryPage::materials, .glass = glass}};
+    Twin twin{Look{.page = examples::GalleryPage::cards, .glass = glass}};
     twin.idle(8);
     for (const provider::Button button :
-         {provider::Button::dpad_up, provider::Button::dpad_up,
+         {provider::Button::dpad_up, provider::Button::dpad_down,
           provider::Button::dpad_down}) {
       twin.step(pad({button}));
       twin.step(pad({}));

@@ -191,7 +191,8 @@ auto Stepper::Content::body(composition::Context& context) const
               .distribution = components::Distribution::start,
               .wrap = false},
           title_label(), components::Spacer(), std::move(control))
-          .frame({.max_width = composition::infinity});
+          .frame({.max_width = composition::infinity})
+          .focus_section();
   if (!enabled) {
     row = std::move(row).opacity(0.4F);
   }

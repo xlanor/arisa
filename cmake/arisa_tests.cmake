@@ -165,6 +165,8 @@ arisa_add_test_suite(arisa_markup_tests markup LIBS arisa_markup)
 
 arisa_add_test_suite(arisa_interaction_tests interaction
     LIBS arisa_interaction arisa_components)
+target_compile_definitions(arisa_interaction_tests PRIVATE
+    ARISA_UIKIT_FOCUS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/uikit_focus/moves.tsv")
 target_include_directories(arisa_interaction_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
@@ -177,7 +179,8 @@ if(TARGET arisa_runtime AND ARISA_PROVIDERS_HEADLESS)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime")
     target_compile_definitions(arisa_runtime_tests PRIVATE
         ARISA_SOURCE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-        ARISA_SWIFTUI_GLASS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/swiftui_reference/metrics_glass_ios.tsv")
+        ARISA_SWIFTUI_GLASS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/swiftui_reference/metrics_glass_ios.tsv"
+        ARISA_UIKIT_FOCUS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/uikit_focus/moves.tsv")
 endif()
 
 if(TARGET arisa_runtime AND TARGET arisa_gallery_screen AND ARISA_PROVIDERS_HEADLESS)

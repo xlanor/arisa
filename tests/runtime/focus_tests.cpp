@@ -3,6 +3,7 @@
 #include <arisa/components/hstack.hpp>
 #include <arisa/components/text.hpp>
 #include <arisa/components/vstack.hpp>
+#include <arisa/components/zstack.hpp>
 #include <arisa/composition/component.hpp>
 #include <arisa/composition/context.hpp>
 #include <arisa/composition/element.hpp>
@@ -100,6 +101,19 @@ class FocusTest : public FocusFixture {
               .focus_section(),
           components::VStack(button("b1"), button("b2"), button("b3"))
               .focus_section());
+    }
+  };
+
+  class Enclosed final : public composition::Component {
+   public:
+    auto operator==(const Enclosed&) const -> bool = default;
+
+    auto body(composition::Context&) const -> composition::Element override {
+      return components::ZStack(
+          components::VStack(components::Text("gap").frame({.height = 300.0F}),
+                             button("low"))
+              .focus_section(),
+          button("high"));
     }
   };
 
@@ -524,7 +538,7 @@ TEST_F(FocusTest, TransformedFramesSteerSearchAndHits) {
   EXPECT_EQ(focused_key(application), "big");
 }
 
-TEST_F(FocusTest, SectionsRememberTheirLastFocus) {
+TEST_F(FocusTest, EnteringASectionLandsBesideTheFocusedItem) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = start(providers, Sections{});
   EXPECT_EQ(focused_key(application), "a1");
@@ -535,9 +549,62 @@ TEST_F(FocusTest, SectionsRememberTheirLastFocus) {
   press(providers, application, Button::dpad_down);
   EXPECT_EQ(focused_key(application), "b3");
   press(providers, application, Button::dpad_left);
-  EXPECT_EQ(focused_key(application), "a2");
+  EXPECT_EQ(focused_key(application), "a3");
+  press(providers, application, Button::dpad_up);
   press(providers, application, Button::dpad_right);
-  EXPECT_EQ(focused_key(application), "b3");
+  EXPECT_EQ(focused_key(application), "b2");
+}
+
+TEST_F(FocusTest, AnEnclosingSectionNeverPullsFocusBackwards) {
+  provider::headless::HeadlessProviderFactory providers;
+  Application application = start(providers, Enclosed{});
+  ASSERT_EQ(focused_key(application), "low");
+  press(providers, application, Button::dpad_up);
+  EXPECT_EQ(focused_key(application), "high");
+  for (const Button away :
+       {Button::dpad_up, Button::dpad_left, Button::dpad_right}) {
+    press(providers, application, away);
+    EXPECT_EQ(focused_key(application), "high");
+  }
+  press(providers, application, Button::dpad_down);
+  EXPECT_EQ(focused_key(application), "low");
+}
+
+TEST_F(FocusTest, ASectionWithNothingBesideTakesTheClosestItem) {
+  provider::headless::HeadlessProviderFactory providers;
+  Application application = start(
+      providers, components::HStack(
+                     components::HStackOptions{
+                         .alignment = components::VerticalAlignment::top},
+                     components::VStack(button("a1"), button("a2"),
+                                        button("a3"), button("a4")),
+                     components::VStack(button("b1"), button("b2"))
+                         .frame({.height = 400.0F,
+                                 .alignment = composition::Alignment::top})
+                         .focus_section()));
+  for (int step = 0; step < 3; ++step) {
+    press(providers, application, Button::dpad_down);
+  }
+  EXPECT_EQ(focused_key(application), "a4");
+  press(providers, application, Button::dpad_right);
+  EXPECT_EQ(focused_key(application), "b2");
+  press(providers, application, Button::dpad_left);
+  EXPECT_EQ(focused_key(application), "a2");
+}
+
+TEST_F(FocusTest, MovesDependOnlyOnTheFocusedItem) {
+  provider::headless::HeadlessProviderFactory providers;
+  Application application =
+      start(providers,
+            components::VStack(
+                components::HStack(button("t0"), button("t1"), button("t2")),
+                button("wide", 400.0F),
+                components::HStack(button("u0"), button("u1"), button("u2"))));
+  EXPECT_EQ(focused_key(application), "t0");
+  press(providers, application, Button::dpad_down);
+  EXPECT_EQ(focused_key(application), "wide");
+  press(providers, application, Button::dpad_down);
+  EXPECT_EQ(focused_key(application), "u1");
 }
 
 TEST_F(FocusTest, DefaultFocusPicksTheDeclaredValue) {
@@ -609,24 +676,29 @@ TEST_F(FocusTest, DepartedFocusClimbsToTheParentSection) {
   EXPECT_EQ(focused_key(application), "z");
 }
 
-TEST_F(FocusTest, ReloadRestoresFocusByKey) {
+TEST_F(FocusTest, AReplacedContainerStartsAtItsFirstItem) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = start(providers, Reloading{});
-  EXPECT_EQ(focused_key(application), "r0");
   press(providers, application, Button::dpad_down);
   press(providers, application, Button::dpad_down);
   EXPECT_EQ(focused_key(application), "r2");
-  const composition::NodeId before = *application.interaction().focused();
   ASSERT_TRUE(application.root().activate(composition::ElementKey{"bump"}));
   frames(application, 3);
+  EXPECT_EQ(focused_key(application), "r0");
+}
+
+TEST_F(FocusTest, AnItemThatReturnsNeverPullsFocusBack) {
+  provider::headless::HeadlessProviderFactory providers;
+  Application application = start(providers, Reloading{});
+  press(providers, application, Button::dpad_down);
+  press(providers, application, Button::dpad_down);
   EXPECT_EQ(focused_key(application), "r2");
-  EXPECT_NE(*application.interaction().focused(), before);
   ASSERT_TRUE(application.root().activate(composition::ElementKey{"unload"}));
   frames(application, 3);
   EXPECT_EQ(focused_key(application), "bump");
   ASSERT_TRUE(application.root().activate(composition::ElementKey{"load"}));
   frames(application, 3);
-  EXPECT_EQ(focused_key(application), "r2");
+  EXPECT_EQ(focused_key(application), "bump");
 }
 
 TEST_F(FocusTest, ConfinedScopeTrapsMovementAndRestoresFocus) {

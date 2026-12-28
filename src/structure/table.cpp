@@ -952,10 +952,10 @@ auto Table::Content::body(composition::Context& context) const
     table = std::move(table).border(theme::ColourRole::separator, border_width);
   }
   if (selection.has_value() && !selection->multiple()) {
-    table = std::move(table).default_focus(
-        context.state(row_focus), model.selection->current(),
-        composition::DefaultFocusEvaluationPriority::user_initiated);
+    table = std::move(table).default_focus(context.state(row_focus),
+                                           model.selection->current());
   }
+  table = std::move(table).focus_rows();
   static_cast<void>(anchor);
   std::vector<composition::Element> produced;
   produced.push_back(std::move(table));

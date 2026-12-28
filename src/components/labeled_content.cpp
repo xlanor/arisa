@@ -69,9 +69,10 @@ auto LabeledContent::columned(const LabelColumn& column,
                               composition::Element content)
     -> composition::Element {
   return LabeledContentStyle::columned(
-      LabeledContentStyle::Configuration{.label = std::move(label),
-                                         .content = std::move(content)},
-      column);
+             LabeledContentStyle::Configuration{.label = std::move(label),
+                                                .content = std::move(content)},
+             column)
+      .focus_section();
 }
 
 auto LabeledContent::Content::type() const noexcept
@@ -93,9 +94,12 @@ auto LabeledContent::Content::body(composition::Context& context) const
         columned(*shared, label_.element(false), content_.element(true)));
     return produced;
   }
-  produced.push_back(style.make_body(LabeledContentStyle::Configuration{
-      .label = hidden ? composition::Element{Group()} : label_.element(false),
-      .content = content_.element(true)}));
+  produced.push_back(style
+                         .make_body(LabeledContentStyle::Configuration{
+                             .label = hidden ? composition::Element{Group()}
+                                             : label_.element(false),
+                             .content = content_.element(true)})
+                         .focus_section());
   return produced;
 }
 

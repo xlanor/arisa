@@ -16,6 +16,7 @@
 #include <arisa/composition/scrolling.hpp>
 #include <arisa/composition/size.hpp>
 #include <arisa/composition/tree.hpp>
+#include <arisa/interaction/spatial_search.hpp>
 #include <arisa/motion/animation.hpp>
 #include <arisa/motion/transaction.hpp>
 #include <arisa/motion/unit_point.hpp>
@@ -39,6 +40,8 @@ namespace arisa::interaction {
 
 class ScrollCoordinator {
  public:
+  using Extremes = std::function<SpatialSearch::Extremes(composition::NodeId)>;
+
   static constexpr float wheel_step = 40.0F;
   static constexpr float stick_deadzone = 0.05F;
   static constexpr int request_frames = 4;
@@ -84,7 +87,8 @@ class ScrollCoordinator {
                std::chrono::nanoseconds now);
 
   auto reveal(const composition::Tree& tree, composition::NodeId focused,
-              float margin, std::chrono::nanoseconds now) -> bool;
+              std::optional<composition::MoveCommandDirection> heading,
+              const Extremes& extremes, std::chrono::nanoseconds now) -> bool;
 
   auto stick(const composition::Tree& tree,
              std::optional<composition::NodeId> focused, provider::Stick right,
@@ -141,6 +145,8 @@ class ScrollCoordinator {
   }
 
  private:
+  static constexpr float resting_band = 0.25F;
+
   struct Container {
     Scroller scroller;
     composition::Rect viewport{};
@@ -165,6 +171,7 @@ class ScrollCoordinator {
     composition::Axes fitted{};
     composition::Scrolling::Anchors anchors;
     bool measured{false};
+    bool presented{false};
     bool anchored{false};
     composition::Size content_seen{};
     composition::Size viewport_seen{};
@@ -353,13 +360,23 @@ class ScrollCoordinator {
   }
 
   auto desired(const Container& container, const composition::Rect& rect,
-               std::optional<motion::UnitPoint> anchor, float margin) const
+               std::optional<motion::UnitPoint> anchor) const
       -> composition::Point;
 
+  static auto settled(const Scroller& scroller) -> composition::Point;
+
+  static auto focal(const Container& container, const composition::Rect& rect,
+                    std::optional<composition::MoveCommandDirection> heading,
+                    const SpatialSearch::Extremes& extremes)
+      -> composition::Point;
+
+  static auto snapped(const Container& container, float start, float length,
+                      float view, float wanted) -> float;
+
+  template <class Aim, class Carry>
   auto bring(const composition::Tree& tree, composition::NodeId from,
-             composition::Rect rect, std::optional<motion::UnitPoint> anchor,
-             float margin, std::optional<motion::Animation> animation,
-             std::chrono::nanoseconds now) -> bool;
+             composition::Rect rect, const Aim& aim, const Carry& carry)
+      -> bool;
 
   static auto geometry_of(const Container& container)
       -> composition::ScrollGeometry;

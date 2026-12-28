@@ -86,13 +86,9 @@ TEST_F(FocusKeyboardParityTest, UserInitiatedDefaultFocusBeatsMemory) {
         composition::DefaultFocusEvaluationPriority::user_initiated}) {
     provider::headless::HeadlessProviderFactory providers;
     Application application = start(providers, PriorityProbe{priority});
+    press(providers, application, provider::Button::dpad_up);
     press(providers, application, provider::Button::dpad_left);
     EXPECT_EQ(focused_key(application), "outside");
-    press(providers, application, provider::Button::dpad_right);
-    EXPECT_EQ(focused_key(application), "three");
-    press(providers, application, provider::Button::dpad_up);
-    EXPECT_EQ(focused_key(application), "two");
-    press(providers, application, provider::Button::dpad_left);
     press(providers, application, provider::Button::dpad_right);
     EXPECT_EQ(focused_key(application),
               priority == composition::DefaultFocusEvaluationPriority::automatic

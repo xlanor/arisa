@@ -4,9 +4,15 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <fstream>
+#include <map>
 #include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace arisa::interaction {
@@ -38,25 +44,30 @@ class SpatialSearchTest : public ::testing::Test {
 
 TEST_F(SpatialSearchTest, GridMovesToTheAdjacentCellInEachDirection) {
   const std::vector<Rect> cells = grid();
-  const SpatialSearch search;
   const Rect centre = cells[4];
-  EXPECT_EQ(search.nearest(centre, MoveCommandDirection::right, cells), 5U);
-  EXPECT_EQ(search.nearest(centre, MoveCommandDirection::left, cells), 3U);
-  EXPECT_EQ(search.nearest(centre, MoveCommandDirection::up, cells), 1U);
-  EXPECT_EQ(search.nearest(centre, MoveCommandDirection::down, cells), 7U);
+  EXPECT_EQ(SpatialSearch::nearest(centre, MoveCommandDirection::right, cells),
+            5U);
+  EXPECT_EQ(SpatialSearch::nearest(centre, MoveCommandDirection::left, cells),
+            3U);
+  EXPECT_EQ(SpatialSearch::nearest(centre, MoveCommandDirection::up, cells),
+            1U);
+  EXPECT_EQ(SpatialSearch::nearest(centre, MoveCommandDirection::down, cells),
+            7U);
 }
 
 TEST_F(SpatialSearchTest, EdgesHaveNoCandidate) {
   const std::vector<Rect> cells = grid();
-  const SpatialSearch search;
   EXPECT_FALSE(
-      search.nearest(cells[0], MoveCommandDirection::left, cells).has_value());
+      SpatialSearch::nearest(cells[0], MoveCommandDirection::left, cells)
+          .has_value());
+  EXPECT_FALSE(SpatialSearch::nearest(cells[0], MoveCommandDirection::up, cells)
+                   .has_value());
   EXPECT_FALSE(
-      search.nearest(cells[0], MoveCommandDirection::up, cells).has_value());
+      SpatialSearch::nearest(cells[8], MoveCommandDirection::right, cells)
+          .has_value());
   EXPECT_FALSE(
-      search.nearest(cells[8], MoveCommandDirection::right, cells).has_value());
-  EXPECT_FALSE(
-      search.nearest(cells[8], MoveCommandDirection::down, cells).has_value());
+      SpatialSearch::nearest(cells[8], MoveCommandDirection::down, cells)
+          .has_value());
 }
 
 TEST_F(SpatialSearchTest, UnevenRowsPreferTheMostAlignedCell) {
@@ -65,10 +76,9 @@ TEST_F(SpatialSearchTest, UnevenRowsPreferTheMostAlignedCell) {
       Rect{.x = 210.0F, .y = 0.0F, .width = 100.0F, .height = 40.0F},
       Rect{.x = 320.0F, .y = 0.0F, .width = 100.0F, .height = 40.0F}};
   const Rect wide{.x = 110.0F, .y = 50.0F, .width = 300.0F, .height = 40.0F};
-  const SpatialSearch search;
-  EXPECT_EQ(search.nearest(wide, MoveCommandDirection::up, top), 1U);
+  EXPECT_EQ(SpatialSearch::nearest(wide, MoveCommandDirection::up, top), 1U);
   const Rect narrow{.x = 0.0F, .y = 50.0F, .width = 60.0F, .height = 40.0F};
-  EXPECT_EQ(search.nearest(narrow, MoveCommandDirection::up, top), 0U);
+  EXPECT_EQ(SpatialSearch::nearest(narrow, MoveCommandDirection::up, top), 0U);
 }
 
 TEST_F(SpatialSearchTest, AlignedCandidatesBeatCloserDiagonalOnes) {
@@ -77,21 +87,21 @@ TEST_F(SpatialSearchTest, AlignedCandidatesBeatCloserDiagonalOnes) {
       Rect{.x = 120.0F, .y = 50.0F, .width = 100.0F, .height = 40.0F},
       Rect{.x = 600.0F, .y = 0.0F, .width = 100.0F, .height = 40.0F}};
   EXPECT_EQ(
-      SpatialSearch{}.nearest(from, MoveCommandDirection::right, candidates),
+      SpatialSearch::nearest(from, MoveCommandDirection::right, candidates),
       1U);
 }
 
-TEST_F(SpatialSearchTest, AlignmentBiasWeighsTheCrossAxis) {
-  const Rect from{.x = 0.0F, .y = 100.0F, .width = 50.0F, .height = 50.0F};
+TEST_F(SpatialSearchTest, NothingBesideTheItemMeansNoMove) {
+  const Rect from{.x = 0.0F, .y = 0.0F, .width = 100.0F, .height = 40.0F};
   const std::vector<Rect> candidates{
-      Rect{.x = 60.0F, .y = 0.0F, .width = 50.0F, .height = 50.0F},
-      Rect{.x = 300.0F, .y = 155.0F, .width = 50.0F, .height = 50.0F}};
-  EXPECT_EQ(SpatialSearch{0.0F}.nearest(from, MoveCommandDirection::right,
-                                        candidates),
-            0U);
-  EXPECT_EQ(SpatialSearch{10.0F}.nearest(from, MoveCommandDirection::right,
-                                         candidates),
-            1U);
+      Rect{.x = 120.0F, .y = 50.0F, .width = 100.0F, .height = 40.0F},
+      Rect{.x = 100.0F, .y = 50.0F, .width = 100.0F, .height = 40.0F}};
+  EXPECT_FALSE(
+      SpatialSearch::nearest(from, MoveCommandDirection::right, candidates)
+          .has_value());
+  EXPECT_FALSE(
+      SpatialSearch::nearest(from, MoveCommandDirection::down, candidates)
+          .has_value());
 }
 
 TEST_F(SpatialSearchTest, NearerOverlappingRowBeatsACentredFartherOne) {
@@ -99,16 +109,22 @@ TEST_F(SpatialSearchTest, NearerOverlappingRowBeatsACentredFartherOne) {
   const std::vector<Rect> candidates{
       Rect{.x = 0.0F, .y = 96.0F, .width = 300.0F, .height = 40.0F},
       Rect{.x = 170.0F, .y = 44.0F, .width = 130.0F, .height = 36.0F}};
-  EXPECT_EQ(SpatialSearch{}.nearest(segmented, MoveCommandDirection::down,
-                                    candidates),
-            1U);
+  EXPECT_EQ(
+      SpatialSearch::nearest(segmented, MoveCommandDirection::down, candidates),
+      1U);
 }
 
-TEST_F(SpatialSearchTest, ClosestIgnoresDirection) {
-  const std::vector<Rect> cells = grid();
-  const Rect probe{.x = 230.0F, .y = 130.0F, .width = 10.0F, .height = 10.0F};
-  EXPECT_EQ(SpatialSearch::closest(probe, cells), 8U);
-  EXPECT_FALSE(SpatialSearch::closest(probe, {}).has_value());
+TEST_F(SpatialSearchTest, ClosestTakesTheNearestEdgeThenTheSmallestDrift) {
+  const Rect from{.x = 0.0F, .y = 0.0F, .width = 100.0F, .height = 40.0F};
+  const std::vector<Rect> candidates{
+      Rect{.x = 300.0F, .y = 50.0F, .width = 50.0F, .height = 40.0F},
+      Rect{.x = 200.0F, .y = 500.0F, .width = 50.0F, .height = 40.0F},
+      Rect{.x = 200.0F, .y = 300.0F, .width = 50.0F, .height = 40.0F}};
+  EXPECT_EQ(
+      SpatialSearch::closest(from, MoveCommandDirection::right, candidates),
+      2U);
+  EXPECT_FALSE(SpatialSearch::closest(from, MoveCommandDirection::right, {})
+                   .has_value());
 }
 
 TEST_F(SpatialSearchTest, OverlappingFramesStillProgress) {
@@ -116,11 +132,107 @@ TEST_F(SpatialSearchTest, OverlappingFramesStillProgress) {
   const std::vector<Rect> candidates{
       Rect{.x = 80.0F, .y = 0.0F, .width = 100.0F, .height = 50.0F}};
   EXPECT_EQ(
-      SpatialSearch{}.nearest(from, MoveCommandDirection::right, candidates),
+      SpatialSearch::nearest(from, MoveCommandDirection::right, candidates),
       0U);
-  EXPECT_FALSE(SpatialSearch{}
-                   .nearest(from, MoveCommandDirection::left, candidates)
-                   .has_value());
+  EXPECT_FALSE(
+      SpatialSearch::nearest(from, MoveCommandDirection::left, candidates)
+          .has_value());
+}
+
+class UIKitFocusReferenceTest : public ::testing::Test {
+ protected:
+  struct Layout {
+    std::vector<std::string> names;
+    std::vector<Rect> frames;
+  };
+
+  static auto fields(const std::string& line) -> std::vector<std::string> {
+    std::vector<std::string> parts;
+    std::istringstream stream{line};
+    for (std::string part; std::getline(stream, part, '\t');) {
+      parts.push_back(part);
+    }
+    return parts;
+  }
+
+  static auto direction(std::string_view name) -> MoveCommandDirection {
+    if (name == "up") {
+      return MoveCommandDirection::up;
+    }
+    if (name == "down") {
+      return MoveCommandDirection::down;
+    }
+    return name == "left" ? MoveCommandDirection::left
+                          : MoveCommandDirection::right;
+  }
+
+  static auto index_of(const Layout& layout, const std::string& name)
+      -> std::size_t {
+    return static_cast<std::size_t>(std::ranges::find(layout.names, name) -
+                                    layout.names.begin());
+  }
+
+  static auto named(const Layout& layout, std::optional<std::size_t> pick)
+      -> std::string {
+    return pick.has_value() ? layout.names[*pick] : "-";
+  }
+
+  static auto landing(const Layout& layout, const std::string& from,
+                      MoveCommandDirection direction) -> std::string {
+    return named(
+        layout, SpatialSearch::nearest(layout.frames.at(index_of(layout, from)),
+                                       direction, layout.frames));
+  }
+
+  static auto entering(Layout layout, const std::string& from,
+                       MoveCommandDirection direction) -> std::string {
+    const std::size_t at = index_of(layout, from);
+    const Rect source = layout.frames.at(at);
+    layout.names.erase(layout.names.begin() + static_cast<std::ptrdiff_t>(at));
+    layout.frames.erase(layout.frames.begin() +
+                        static_cast<std::ptrdiff_t>(at));
+    return named(layout,
+                 SpatialSearch::closest(source, direction, layout.frames));
+  }
+};
+
+TEST_F(UIKitFocusReferenceTest, EveryRecordedMoveLandsWhereUIKitLands) {
+  std::ifstream recorded{ARISA_UIKIT_FOCUS};
+  ASSERT_TRUE(recorded.is_open());
+  std::map<std::string, Layout> layouts;
+  std::size_t moves = 0;
+  std::size_t entries = 0;
+  for (std::string line; std::getline(recorded, line);) {
+    const std::vector<std::string> parts = fields(line);
+    if (parts.at(0) == "item") {
+      Layout& layout = layouts[parts.at(1)];
+      layout.names.push_back(parts.at(2));
+      layout.frames.push_back(Rect{.x = std::stof(parts.at(3)),
+                                   .y = std::stof(parts.at(4)),
+                                   .width = std::stof(parts.at(5)),
+                                   .height = std::stof(parts.at(6))});
+      continue;
+    }
+    if (parts.at(0) == "scroll" || parts.at(0) == "panel" ||
+        parts.at(0) == "step") {
+      continue;
+    }
+    if (parts.at(0) == "land") {
+      ++entries;
+      EXPECT_EQ(entering(layouts.at(parts.at(1)), parts.at(2),
+                         direction(parts.at(3))),
+                parts.at(4))
+          << line;
+      continue;
+    }
+    ++moves;
+    EXPECT_EQ(
+        landing(layouts.at(parts.at(1)), parts.at(2), direction(parts.at(3))),
+        parts.at(4))
+        << line;
+  }
+  EXPECT_GT(moves, 5000U);
+  EXPECT_EQ(entries, 90U);
 }
 
 }

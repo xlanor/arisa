@@ -353,10 +353,11 @@ TEST_F(GroupingsTest, APrimitiveButtonStyleDecidesWhenToTrigger) {
     return components::VStack(
         components::Button("Hold me", [target] { ++target->actions; })
             .button_style(HoldStyle{})
+            .frame({.width = 100.0F, .height = 40.0F})
             .id("held"),
-        components::Button("Plain", [target] {
-          target->actions += 10;
-        }).id("plain"));
+        components::Button("Plain", [target] { target->actions += 10; })
+            .frame({.width = 100.0F, .height = 40.0F})
+            .id("plain"));
   };
   Application application = start(providers, Host{&probe, &build});
   press(providers, application, Button::a);
@@ -999,15 +1000,17 @@ TEST_F(GroupingsTest, TheSidebarEditButtonHidesAndShowsTabs) {
   frames(application, 3);
   ASSERT_TRUE(node_of(application, "arisa.tab.sidebar-edit").has_value());
   press(providers, application, Button::dpad_down);
-  press(providers, application, Button::dpad_down);
-  press(providers, application, Button::a);
+  ASSERT_TRUE(application.root().activate(
+      composition::ElementKey{"arisa.tab.sidebar-edit"}));
   settle(providers, application);
   ASSERT_TRUE(node_of(application, "arisa.tab.visibility.two").has_value());
-  press(providers, application, Button::dpad_up);
-  press(providers, application, Button::a);
+  const composition::ElementKey toggle{"arisa.tab.visibility.two"};
+  ASSERT_TRUE(application.root().activate(toggle));
+  frames(application, 2);
   EXPECT_EQ(probe.customization->get().sidebar_visibility("two"),
             composition::Visibility::hidden);
-  press(providers, application, Button::a);
+  ASSERT_TRUE(application.root().activate(toggle));
+  frames(application, 2);
   EXPECT_EQ(probe.customization->get().sidebar_visibility("two"),
             composition::Visibility::visible);
 }

@@ -198,9 +198,7 @@ TEST_F(LazyGridTest, ColumnsFollowTheWidthAndCellsKeepIdentityAndFocus) {
 TEST_F(LazyGridTest, MovingDownPastTheBuiltRowsBuildsTheNextRow) {
   provider::headless::HeadlessProviderFactory providers;
   auto log = std::make_shared<Log>();
-  Application application =
-      start(providers, library(log, 0.0F),
-            interaction::InteractionOptions{.focus_scroll_margin = 0.0F});
+  Application application = start(providers, library(log, 0.0F));
   frames(application, 6);
   move(providers, application, Button::dpad_down);
   move(providers, application, Button::dpad_right, 2);
@@ -261,7 +259,7 @@ TEST_F(LazyGridTest, FocusSurvivesAReloadOfTheGridData) {
   EXPECT_EQ(application.interaction().focused(), before);
 }
 
-TEST_F(LazyGridTest, LeavingAndReturningRestoresTheLastFocusedCell) {
+TEST_F(LazyGridTest, LeavingAndReturningLandsOnTheCellBeside) {
   provider::headless::HeadlessProviderFactory providers;
   auto log = std::make_shared<Log>();
   Application application = start(providers, library(log));
@@ -271,10 +269,12 @@ TEST_F(LazyGridTest, LeavingAndReturningRestoresTheLastFocusedCell) {
   ASSERT_EQ(focused_key(application), "c-8");
   move(providers, application, Button::dpad_up);
   ASSERT_EQ(focused_key(application), "c-3");
+  move(providers, application, Button::dpad_left, 3);
+  ASSERT_EQ(focused_key(application), "c-0");
   move(providers, application, Button::dpad_up);
   ASSERT_EQ(focused_key(application), "reload");
   move(providers, application, Button::dpad_down);
-  EXPECT_EQ(focused_key(application), "c-3");
+  EXPECT_EQ(focused_key(application), "c-0");
 }
 
 class LazyReuseTest : public ScrollFixture {
@@ -437,7 +437,7 @@ class GridFocusTest : public FocusFixture {
   };
 };
 
-TEST_F(GridFocusTest, VerticalMovesKeepTheirColumnAcrossAShortRow) {
+TEST_F(GridFocusTest, LeavingAWideRowLandsUnderItsMiddle) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = start(providers, Uneven{});
   press(providers, application, Button::dpad_right);
@@ -446,17 +446,11 @@ TEST_F(GridFocusTest, VerticalMovesKeepTheirColumnAcrossAShortRow) {
   press(providers, application, Button::dpad_down);
   EXPECT_EQ(focused_key(application), "b0");
   press(providers, application, Button::dpad_down);
-  EXPECT_EQ(focused_key(application), "c2");
-  press(providers, application, Button::dpad_up);
-  EXPECT_EQ(focused_key(application), "b0");
-  press(providers, application, Button::dpad_up);
-  EXPECT_EQ(focused_key(application), "a2");
-  press(providers, application, Button::dpad_left);
-  ASSERT_EQ(focused_key(application), "a1");
-  press(providers, application, Button::dpad_down);
-  EXPECT_EQ(focused_key(application), "b0");
-  press(providers, application, Button::dpad_down);
   EXPECT_EQ(focused_key(application), "c1");
+  press(providers, application, Button::dpad_up);
+  EXPECT_EQ(focused_key(application), "b0");
+  press(providers, application, Button::dpad_up);
+  EXPECT_EQ(focused_key(application), "a1");
 }
 
 }

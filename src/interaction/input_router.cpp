@@ -97,7 +97,7 @@ void InputRouter::sense(const provider::InputFrame& input, const Gamepad& pad,
         return pad.physical.contains(button) &&
                !previous_buttons_.contains(button);
       });
-  if (fresh || std::hypot(pad.left.x, pad.left.y) >= tuning.stick_engage) {
+  if (fresh || std::hypot(pad.left.x, pad.left.y) > tuning.stick_engage) {
     modality_ = composition::InputModality::controller;
     pointing_ = false;
   }
@@ -108,6 +108,7 @@ auto InputRouter::heading(const Gamepad& pad,
     -> std::optional<composition::MoveCommandDirection> {
   const std::optional<composition::MoveCommandDirection> stick =
       stick_.update(pad.left, tuning);
+  cadence_ = PressTracker::Cadence::buttons;
   if (pad.buttons.contains(provider::Button::dpad_up)) {
     return composition::MoveCommandDirection::up;
   }
@@ -120,6 +121,7 @@ auto InputRouter::heading(const Gamepad& pad,
   if (pad.buttons.contains(provider::Button::dpad_right)) {
     return composition::MoveCommandDirection::right;
   }
+  cadence_ = PressTracker::Cadence::stick;
   return stick;
 }
 
@@ -190,6 +192,7 @@ void InputRouter::navigate(composition::Tree& tree,
     return;
   }
   last_move_ = direction;
+  travelled_ = direction;
   const std::optional<composition::NodeId> current = engine_.focused();
   const std::optional<composition::NodeId> keep =
       current.has_value()
@@ -199,8 +202,8 @@ void InputRouter::navigate(composition::Tree& tree,
     case FocusEngine::MoveOutcome::held: {
       const auto node = tree.node(*current);
       if (keep.has_value() && node.has_value() &&
-          scrolls_.nudge(*keep, direction, node->get().frame(),
-                         options_.focus_scroll_margin, now)) {
+          scrolls_.nudge(*keep, direction, node->get().frame(), followed_margin,
+                         now)) {
         outcome.changed = true;
         break;
       }
@@ -242,12 +245,12 @@ void InputRouter::steer(composition::Tree& tree, const Gamepad& pad,
       heading(pad, tuning);
   if (wanted != heading_) {
     if (heading_.has_value()) {
-      static_cast<void>(navigation_.update(false, now, tuning));
+      static_cast<void>(navigation_.update(false, now, tuning, cadence_));
     }
     heading_ = wanted;
   }
   const PressTracker::Events events =
-      navigation_.update(heading_.has_value(), now, tuning);
+      navigation_.update(heading_.has_value(), now, tuning, cadence_);
   if (!heading_.has_value()) {
     return;
   }
@@ -1066,8 +1069,12 @@ void InputRouter::scroll(composition::Tree& tree, const Gamepad& pad,
   }
   const std::optional<composition::NodeId> focused = engine_.focused();
   if (focused.has_value() && focused != before && !touch_focus_ &&
+      (travelled_.has_value() || !recycled_) &&
       !scrolls_.followed().has_value() &&
-      scrolls_.reveal(tree, *focused, options_.focus_scroll_margin, now)) {
+      scrolls_.reveal(
+          tree, *focused, travelled_,
+          [this](composition::NodeId id) { return engine_.extremes(id); },
+          now)) {
     outcome.changed = true;
   }
   ScrollCoordinator::Report report;
@@ -1121,8 +1128,7 @@ auto InputRouter::accompany(composition::Tree& tree) -> bool {
     area.y = top;
     area.height = std::max(bottom - top, 0.0F);
   }
-  const float margin =
-      std::min(options_.focus_scroll_margin, area.height * 0.25F);
+  const float margin = std::min(followed_margin, area.height * 0.25F);
   area.y += margin;
   area.height = std::max(area.height - (2.0F * margin), 0.0F);
   const std::optional<composition::NodeId> next =
@@ -1375,7 +1381,10 @@ auto InputRouter::update(const provider::InputFrame& input,
   tilt_ = pad.right;
   const FocusEngine::Synchronisation synchronised = engine_.synchronise(tree);
   outcome.changed = outcome.changed || synchronised.changed;
+  travelled_.reset();
+  recycled_ = synchronised.recycled;
   if (synchronised.deferred == FocusEngine::MoveOutcome::moved) {
+    travelled_ = last_move_;
     outcome.sounds.push_back(provider::SoundRole::focus_change);
     feel(tree, composition::SensoryFeedback::selection);
   } else if (synchronised.deferred == FocusEngine::MoveOutcome::blocked ||

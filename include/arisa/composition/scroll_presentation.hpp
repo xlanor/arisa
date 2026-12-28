@@ -7,6 +7,7 @@ namespace arisa::composition {
 
 struct ScrollPresentation {
   Point offset{};
+  Point resting{};
   float indicators{0.0F};
   Axes indicator_axes{Axes::all};
 

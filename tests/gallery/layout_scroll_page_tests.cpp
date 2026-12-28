@@ -370,7 +370,10 @@ TEST_F(GalleryLayoutScrollTest,
 TEST_F(GalleryLayoutScrollTest, ScrollingDismissesTheKeyboardOnlyWhenAsked) {
   provider::headless::HeadlessProviderFactory providers;
   Application application = open(providers, false);
-  ASSERT_TRUE(walk(providers, application, Page::immediate_list));
+  ASSERT_TRUE(walk(providers, application, Page::content_margin_view))
+      << focused_key(application);
+  ASSERT_TRUE(walk(providers, application, Page::immediate_list,
+                   provider::Button::dpad_right));
   ASSERT_TRUE(application.root().activate(
       composition::ElementKey{Page::immediate_field}));
   run(providers, application, 4);
@@ -403,9 +406,12 @@ TEST_F(GalleryLayoutScrollTest, TheControllerReachesEveryInteractiveTile) {
   EXPECT_TRUE(walk(providers, application, Page::style_picker,
                    provider::Button::dpad_up));
   EXPECT_TRUE(walk(providers, application, Page::content_margin_view));
-  EXPECT_TRUE(walk(providers, application, Page::indicator_margin_view));
-  EXPECT_TRUE(walk(providers, application, Page::immediate_list));
-  EXPECT_TRUE(walk(providers, application, Page::never_list));
+  EXPECT_TRUE(walk(providers, application, Page::indicator_margin_view,
+                   provider::Button::dpad_right));
+  EXPECT_TRUE(walk(providers, application, Page::immediate_list,
+                   provider::Button::dpad_right));
+  EXPECT_TRUE(walk(providers, application, Page::never_list,
+                   provider::Button::dpad_right));
   EXPECT_TRUE(walk(providers, application, Page::paging_view,
                    provider::Button::dpad_up));
   EXPECT_TRUE(walk(providers, application, Page::carousel_view,

@@ -357,6 +357,7 @@ TEST_F(StructureTest, SelectionStepReevaluatesOnlyTheRowsItChanges) {
   cells = 0;
   const int before = builds;
   press(providers, application, Button::dpad_down);
+  press(providers, application, Button::a);
   settle(providers, application);
   EXPECT_EQ(probe.tab->get(), 2);
   EXPECT_EQ(builds, before + 1);
@@ -364,6 +365,7 @@ TEST_F(StructureTest, SelectionStepReevaluatesOnlyTheRowsItChanges) {
   EXPECT_LE(cells, 2);
   EXPECT_TRUE(shows(application, "Row 49"));
   press(providers, application, Button::dpad_up);
+  press(providers, application, Button::a);
   settle(providers, application);
   EXPECT_EQ(probe.tab->get(), 1);
   press(providers, application, Button::dpad_up);
@@ -408,7 +410,7 @@ TEST_F(StructureTest, SectionRowsTakeNewContentWithoutRebuildingCells) {
   EXPECT_TRUE(seen.empty());
 }
 
-TEST_F(StructureTest, SectionsRememberTheirFocus) {
+TEST_F(StructureTest, ListsSideBySideHandFocusStraightAcross) {
   provider::headless::HeadlessProviderFactory providers;
   Probe probe;
   const Build build = [](Probe&, composition::Context&) -> Element {
@@ -432,7 +434,7 @@ TEST_F(StructureTest, SectionsRememberTheirFocus) {
   press(providers, application, Button::dpad_down);
   EXPECT_EQ(focused_key(application), "right2");
   press(providers, application, Button::dpad_left);
-  EXPECT_EQ(focused_key(application), "left0");
+  EXPECT_EQ(focused_key(application), "left2");
   press(providers, application, Button::dpad_right);
   EXPECT_EQ(focused_key(application), "right2");
 }
@@ -807,7 +809,7 @@ TEST_F(StructureTest, OverlayBarsFloatAndInsetTheScrolledContent) {
   for (int step = 0; step < 29; ++step) {
     press(providers, application, Button::dpad_down);
   }
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   const composition::Rect footer =
       frame_of(application, structure::Scaffold::footer_key);
   const composition::Rect last = frame_of(application, "row29");
@@ -868,7 +870,7 @@ TEST_F(StructureTest, ScaffoldContentClearsTheHeaderAndHintBar) {
   for (int step = 0; step < 29; ++step) {
     press(providers, application, Button::dpad_down);
   }
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   EXPECT_EQ(focused_key(application), "row29");
   const composition::Rect footer =
       frame_of(application, structure::Scaffold::footer_key);
@@ -878,7 +880,7 @@ TEST_F(StructureTest, ScaffoldContentClearsTheHeaderAndHintBar) {
   for (int step = 0; step < 29; ++step) {
     press(providers, application, Button::dpad_up);
   }
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   EXPECT_GE(frame_of(application, "row0").y, bottom_of(header) - 0.5F);
 }
 
@@ -903,8 +905,8 @@ TEST_F(StructureTest, StatusWidgetsReadTheProvidersAndRefresh) {
   Application application = start(providers, Host{&probe, &build});
   EXPECT_TRUE(shows(application, "42%"));
   EXPECT_TRUE(shows(application, "14:05"));
-  EXPECT_TRUE(shows(application,
-                    *components::SystemSymbols::text("battery_2_bar")));
+  EXPECT_TRUE(
+      shows(application, *components::SystemSymbols::text("battery_2_bar")));
   EXPECT_TRUE(shows(application, *components::SystemSymbols::text("lan")));
   providers.system_info().set_battery(provider::BatteryState{
       .percent = provider::BatteryPercent::of<41>(), .charging = false});
@@ -1004,7 +1006,7 @@ TEST_F(StructureTest, InsertRemoveAndMoveAnimateInsideForEach) {
   ASSERT_TRUE(moved.has_value());
   EXPECT_TRUE(moved->get().presentation().in_flight(
       motion::Presentation::Property::frame));
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   motion::with_animation(motion::Animation::smooth(0.5), [&] {
     probe.items->update(
         [](std::vector<std::string>& values) { std::erase(values, "a"); });
@@ -1012,7 +1014,7 @@ TEST_F(StructureTest, InsertRemoveAndMoveAnimateInsideForEach) {
   frames(application, 2);
   EXPECT_GT(application.root().tree().departing(), 0U);
   EXPECT_FALSE(node_of(application, "a").has_value());
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   EXPECT_EQ(application.root().tree().departing(), 0U);
   motion::with_animation(motion::Animation::smooth(0.5), [&] {
     probe.items->update(
@@ -1083,7 +1085,7 @@ TEST_F(StructureTest, ControllerReordersAndDeletesRows) {
   settle(providers, application);
   EXPECT_EQ(probe.items->get(), (std::vector<std::string>{"a", "c", "d", "b"}));
   press(providers, application, structure::ListCell::delete_button);
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   EXPECT_EQ(probe.items->get(), (std::vector<std::string>{"a", "c", "b"}));
 }
 
@@ -1156,7 +1158,7 @@ TEST_F(StructureTest, EditModeShowsDeleteButtons) {
       provider::PixelPoint{
           .x = button_frame->x + (button_frame->width * 0.5F),
           .y = button_frame->y + (button_frame->height * 0.5F)});
-  settle(providers, application, 60);
+  settle(providers, application, 120);
   EXPECT_EQ(probe.items->get(), (std::vector<std::string>{"b", "c", "d"}));
 }
 

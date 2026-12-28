@@ -248,7 +248,7 @@ auto List::Content::body(composition::Context& context) const
         FormStyle::Configuration{.content = std::move(scroller)});
   }
   std::vector<composition::Element> produced;
-  produced.push_back(selecting(context, std::move(scroller)));
+  produced.push_back(selecting(context, std::move(scroller).focus_rows()));
   return produced;
 }
 
@@ -274,6 +274,8 @@ auto List::Content::selecting(composition::Context& context,
   }
   return std::move(chosen).default_focus(
       focus, current,
-      composition::DefaultFocusEvaluationPriority::user_initiated);
+      sidebar.has_value()
+          ? composition::DefaultFocusEvaluationPriority::user_initiated
+          : composition::DefaultFocusEvaluationPriority::automatic);
 }
 }

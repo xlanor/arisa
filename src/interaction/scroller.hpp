@@ -55,6 +55,10 @@ class BasicScroller {
   static constexpr double settle_response = 0.45;
   static constexpr double settle_damping = 1.0;
   static constexpr double settle_precision = 0.25;
+  static constexpr double follow_rate = 0.9934;
+  static constexpr double follow_acceleration = 10.0;
+  static constexpr double follow_pages = 2.0;
+  static constexpr double follow_precision = 0.5;
   static constexpr std::chrono::milliseconds indicator_hold{600};
   static constexpr std::chrono::milliseconds indicator_fade{300};
   static constexpr std::chrono::milliseconds interaction_window{100};
@@ -135,6 +139,16 @@ class BasicScroller {
                                    .target = target,
                                    .animation = std::move(animation),
                                    .now = now});
+  }
+
+  void open(composition::Point target) noexcept {
+    motion_.x = clamp_x(target.x);
+    motion_.y = clamp_y(target.y);
+  }
+
+  void follow(composition::Point target, std::chrono::nanoseconds now) {
+    machine_.process_event(
+        Follow{.motion = &motion_, .target = target, .now = now});
   }
 
   auto carry(composition::Point target, std::chrono::nanoseconds now) noexcept
@@ -267,6 +281,14 @@ class BasicScroller {
   struct Bouncing {};
   struct Animating {};
 
+  struct Chase {
+    double start_x{0.0};
+    double start_y{0.0};
+    double step_x{0.0};
+    double step_y{0.0};
+    std::chrono::nanoseconds clock{0};
+  };
+
   struct Motion {
     Metrics metrics;
     double rate{normal_rate};
@@ -284,6 +306,7 @@ class BasicScroller {
     double start_vy{0.0};
     std::chrono::nanoseconds started{0};
     std::optional<motion::Animation> animation;
+    std::optional<Chase> chase;
     std::optional<std::chrono::nanoseconds> active;
     std::optional<std::chrono::nanoseconds> nudged;
     std::chrono::nanoseconds clock{0};
@@ -335,7 +358,52 @@ class BasicScroller {
       start_vy = vy;
       started = now;
       animation = curve;
+      chase.reset();
       landed = false;
+    }
+
+    void pursue(composition::Point target, std::chrono::nanoseconds now) {
+      if (!chase.has_value()) {
+        chase = Chase{.start_x = x, .start_y = y, .clock = now};
+      }
+      to_x = std::clamp(static_cast<double>(target.x), 0.0, max_x());
+      to_y = std::clamp(static_cast<double>(target.y), 0.0, max_y());
+      animation.reset();
+      landed = false;
+    }
+
+    static auto step(double at, double to, double from, double page,
+                     double kept, double& last) noexcept -> double {
+      const double wanted = (to - at) * (1.0 - kept);
+      last +=
+          std::clamp(wanted - last, -follow_acceleration, follow_acceleration);
+      const double left = to - at;
+      const double limit = follow_pages * page;
+      const double base = std::abs(at - from) >= page && std::abs(left) > limit
+                              ? to - std::copysign(limit, left)
+                              : at;
+      return base + last;
+    }
+
+    void close_in(std::chrono::nanoseconds now) {
+      const double elapsed =
+          std::chrono::duration<double, std::milli>(now - chase->clock).count();
+      if (elapsed < 1.0) {
+        return;
+      }
+      if (std::abs(to_x - x) < follow_precision &&
+          std::abs(to_y - y) < follow_precision) {
+        landed = true;
+        return;
+      }
+      const double kept = std::pow(follow_rate, elapsed);
+      x = step(x, to_x, chase->start_x, metrics.viewport.width, kept,
+               chase->step_x);
+      y = step(y, to_y, chase->start_y, metrics.viewport.height, kept,
+               chase->step_y);
+      vx = chase->step_x * 1000.0 / elapsed;
+      vy = chase->step_y * 1000.0 / elapsed;
+      chase->clock = now;
     }
 
     auto bounces(bool along_x) const noexcept -> bool {
@@ -472,6 +540,12 @@ class BasicScroller {
     std::chrono::nanoseconds now{0};
   };
 
+  struct Follow {
+    Motion* motion{nullptr};
+    composition::Point target{};
+    std::chrono::nanoseconds now{0};
+  };
+
   struct Nudge {
     Motion* motion{nullptr};
     composition::Point delta{};
@@ -493,6 +567,7 @@ class BasicScroller {
       using boost::sml::state;
       const auto hold = [](const Grab& grab) {
         Motion& motion = *grab.motion;
+        motion.chase.reset();
         motion.base_x = motion.x;
         motion.base_y = motion.y;
         motion.vx = 0.0;
@@ -594,6 +669,10 @@ class BasicScroller {
       };
       const auto spring = [](const Advance& advance) {
         Motion& motion = *advance.motion;
+        if (motion.chase.has_value()) {
+          motion.close_in(advance.now);
+          return;
+        }
         if (!motion.animation.has_value()) {
           motion.landed = true;
           return;
@@ -619,6 +698,7 @@ class BasicScroller {
       };
       const auto land = [](const Settle& settle_event) {
         Motion& motion = *settle_event.motion;
+        motion.chase.reset();
         motion.x = motion.to_x;
         motion.y = motion.to_y;
         motion.vx = 0.0;
@@ -639,6 +719,7 @@ class BasicScroller {
       };
       const auto jump = [](const Animate& animate) {
         Motion& motion = *animate.motion;
+        motion.chase.reset();
         motion.x = std::clamp(static_cast<double>(animate.target.x), 0.0,
                               motion.max_x());
         motion.y = std::clamp(static_cast<double>(animate.target.y), 0.0,
@@ -647,8 +728,14 @@ class BasicScroller {
         motion.vy = 0.0;
         motion.active = animate.now;
       };
+      const auto pursue = [](const Follow& follow_event) {
+        Motion& motion = *follow_event.motion;
+        motion.pursue(follow_event.target, follow_event.now);
+        motion.active = follow_event.now;
+      };
       const auto shift = [](const Nudge& nudge) {
         Motion& motion = *nudge.motion;
+        motion.chase.reset();
         const double x =
             std::clamp(motion.x + nudge.delta.x, 0.0, motion.max_x());
         const double y =
@@ -668,6 +755,7 @@ class BasicScroller {
           state<Idle> + event<Animate>[animated] / aim = state<Animating>,
           state<Idle> + event<Animate> / jump,
           state<Idle> + event<Nudge> / shift,
+          state<Idle> + event<Follow> / pursue = state<Animating>,
           state<Dragging> + event<Drag> / follow,
           state<Dragging> + event<Release>[outside] / bounce = state<Bouncing>,
           state<Dragging> + event<Release>[snapping] / snap = state<Animating>,
@@ -682,18 +770,21 @@ class BasicScroller {
               state<Animating>,
           state<Decelerating> + event<Animate> / jump = state<Idle>,
           state<Decelerating> + event<Nudge> / shift = state<Idle>,
+          state<Decelerating> + event<Follow> / pursue = state<Animating>,
           state<Bouncing> + event<Grab> / hold = state<Dragging>,
           state<Bouncing> + event<Advance> / spring,
           state<Bouncing> + event<Settle>[landed] / land = state<Idle>,
           state<Bouncing> + event<Animate>[animated] / aim = state<Animating>,
           state<Bouncing> + event<Animate> / jump = state<Idle>,
           state<Bouncing> + event<Nudge> / shift = state<Idle>,
+          state<Bouncing> + event<Follow> / pursue = state<Animating>,
           state<Animating> + event<Grab> / hold = state<Dragging>,
           state<Animating> + event<Advance> / spring,
           state<Animating> + event<Settle>[landed] / land = state<Idle>,
           state<Animating> + event<Animate>[animated] / aim,
           state<Animating> + event<Animate> / jump = state<Idle>,
-          state<Animating> + event<Nudge> / shift = state<Idle>);
+          state<Animating> + event<Nudge> / shift = state<Idle>,
+          state<Animating> + event<Follow> / pursue);
     }
   };
 

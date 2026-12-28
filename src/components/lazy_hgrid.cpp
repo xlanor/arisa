@@ -12,6 +12,7 @@ LazyHGrid::LazyHGrid(LazyHGridOptions options, LazyGrid::Sources sources)
     : Element(std::make_unique<LazyGrid::Content>(
           LazyGrid::arrangement(options), std::move(sources))) {
   declared().focus_section = true;
+  declared().focus_rows = true;
 }
 
 LazyHGrid::LazyHGrid(LazyHGridOptions options,
@@ -20,6 +21,7 @@ LazyHGrid::LazyHGrid(LazyHGridOptions options,
                                                0.0F, 0.0F),
               std::move(cells)) {
   declared().focus_section = true;
+  declared().focus_rows = true;
 }
 
 LazyHGrid::LazyHGrid(LazyHGridOptions options,

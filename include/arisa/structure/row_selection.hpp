@@ -54,6 +54,10 @@ class RowSelection {
            std::shared_ptr<const composition::TagValue> tag) const
       -> composition::Element;
 
+  auto confirming(composition::Element body,
+                  std::shared_ptr<const composition::TagValue> tag) const
+      -> composition::Element;
+
   friend auto operator==(const RowSelection& left, const RowSelection& right)
       -> bool {
     return left.selected_ == right.selected_ && left.chosen_ == right.chosen_ &&

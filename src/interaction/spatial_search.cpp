@@ -6,80 +6,63 @@
 
 namespace arisa::interaction {
 
+auto SpatialSearch::Score::beats(const Score& other) const noexcept -> bool {
+  if (std::abs(gap - other.gap) > edge_tolerance) {
+    return gap < other.gap;
+  }
+  return drift + edge_tolerance < other.drift;
+}
+
+auto SpatialSearch::facing(const composition::Rect& rect,
+                           composition::MoveCommandDirection direction) noexcept
+    -> Reach {
+  const float right = rect.x + rect.width;
+  const float bottom = rect.y + rect.height;
+  switch (direction) {
+    case composition::MoveCommandDirection::right:
+      return Reach{
+          .near = rect.x, .far = right, .start = rect.y, .end = bottom};
+    case composition::MoveCommandDirection::left:
+      return Reach{
+          .near = -right, .far = -rect.x, .start = rect.y, .end = bottom};
+    case composition::MoveCommandDirection::down:
+      return Reach{
+          .near = rect.y, .far = bottom, .start = rect.x, .end = right};
+    case composition::MoveCommandDirection::up:
+      return Reach{
+          .near = -bottom, .far = -rect.y, .start = rect.x, .end = right};
+  }
+  return Reach{};
+}
+
 auto SpatialSearch::qualifies(const composition::Rect& from,
                               composition::MoveCommandDirection direction,
                               const composition::Rect& candidate) noexcept
     -> bool {
-  const float from_right = from.x + from.width;
-  const float from_bottom = from.y + from.height;
-  const float right = candidate.x + candidate.width;
-  const float bottom = candidate.y + candidate.height;
-  switch (direction) {
-    case composition::MoveCommandDirection::right:
-      return (from.x + edge_tolerance < candidate.x ||
-              from_right <= candidate.x + edge_tolerance) &&
-             from_right + edge_tolerance < right;
-    case composition::MoveCommandDirection::left:
-      return (right + edge_tolerance < from_right ||
-              right <= from.x + edge_tolerance) &&
-             candidate.x + edge_tolerance < from.x;
-    case composition::MoveCommandDirection::down:
-      return (from.y + edge_tolerance < candidate.y ||
-              from_bottom <= candidate.y + edge_tolerance) &&
-             from_bottom + edge_tolerance < bottom;
-    case composition::MoveCommandDirection::up:
-      return (bottom + edge_tolerance < from_bottom ||
-              bottom <= from.y + edge_tolerance) &&
-             candidate.y + edge_tolerance < from.y;
-  }
-  return false;
-}
-
-auto SpatialSearch::gap(const composition::Rect& from,
-                        composition::MoveCommandDirection direction,
-                        const composition::Rect& candidate) noexcept -> float {
-  float major = 0.0F;
-  switch (direction) {
-    case composition::MoveCommandDirection::right:
-      major = candidate.x - (from.x + from.width);
-      break;
-    case composition::MoveCommandDirection::left:
-      major = from.x - (candidate.x + candidate.width);
-      break;
-    case composition::MoveCommandDirection::down:
-      major = candidate.y - (from.y + from.height);
-      break;
-    case composition::MoveCommandDirection::up:
-      major = from.y - (candidate.y + candidate.height);
-      break;
-  }
-  return std::max(major, 0.0F);
+  const Reach origin = facing(from, direction);
+  const Reach target = facing(candidate, direction);
+  const float shared =
+      std::min(origin.end, target.end) - std::max(origin.start, target.start);
+  return shared > edge_tolerance && target.far > origin.far + edge_tolerance;
 }
 
 auto SpatialSearch::score(const composition::Rect& from,
                           composition::MoveCommandDirection direction,
-                          const composition::Rect& candidate) const noexcept
+                          const composition::Rect& candidate) noexcept
     -> Score {
-  const bool horizontal =
-      direction == composition::MoveCommandDirection::left ||
-      direction == composition::MoveCommandDirection::right;
-  const float major = gap(from, direction, candidate);
-  const float from_start = horizontal ? from.y : from.x;
-  const float from_end = from_start + (horizontal ? from.height : from.width);
-  const float start = horizontal ? candidate.y : candidate.x;
-  const float end = start + (horizontal ? candidate.height : candidate.width);
-  const bool aligned =
-      std::min(from_end, end) - std::max(from_start, start) > edge_tolerance;
-  const float minor =
-      std::abs(((start + end) * 0.5F) - ((from_start + from_end) * 0.5F));
-  const float weight =
-      aligned ? alignment_bias_ * aligned_minor_share : alignment_bias_;
-  return Score{.aligned = aligned, .distance = major + (weight * minor)};
+  const Reach origin = facing(from, direction);
+  const Reach target = facing(candidate, direction);
+  const float shared_middle = (std::max(origin.start, target.start) +
+                               std::min(origin.end, target.end)) *
+                              0.5F;
+  const float middle = (origin.start + origin.end) * 0.5F;
+  return Score{.gap = std::max(target.near - origin.far, 0.0F),
+               .drift = std::abs(shared_middle - middle)};
 }
 
 auto SpatialSearch::nearest(const composition::Rect& from,
                             composition::MoveCommandDirection direction,
-                            std::span<const composition::Rect> candidates) const
+                            std::span<const composition::Rect> candidates)
     -> std::optional<std::size_t> {
   std::optional<std::size_t> best;
   Score best_score{};
@@ -88,11 +71,7 @@ auto SpatialSearch::nearest(const composition::Rect& from,
       continue;
     }
     const Score current = score(from, direction, candidates[index]);
-    const bool better = !best.has_value() ||
-                        (current.aligned && !best_score.aligned) ||
-                        (current.aligned == best_score.aligned &&
-                         current.distance < best_score.distance);
-    if (better) {
+    if (!best.has_value() || current.beats(best_score)) {
       best = index;
       best_score = current;
     }
@@ -101,23 +80,41 @@ auto SpatialSearch::nearest(const composition::Rect& from,
 }
 
 auto SpatialSearch::closest(const composition::Rect& from,
+                            composition::MoveCommandDirection direction,
                             std::span<const composition::Rect> candidates)
     -> std::optional<std::size_t> {
+  const Reach origin = facing(from, direction);
   std::optional<std::size_t> best;
-  float best_distance = std::numeric_limits<float>::max();
-  const float x = from.x + (from.width * 0.5F);
-  const float y = from.y + (from.height * 0.5F);
+  Score best_score{};
   for (std::size_t index = 0; index < candidates.size(); ++index) {
-    const composition::Rect& candidate = candidates[index];
-    const float dx = candidate.x + (candidate.width * 0.5F) - x;
-    const float dy = candidate.y + (candidate.height * 0.5F) - y;
-    const float distance = std::hypot(dx, dy);
-    if (distance < best_distance) {
-      best_distance = distance;
+    const Reach target = facing(candidates[index], direction);
+    if (target.far <= origin.far + edge_tolerance) {
+      continue;
+    }
+    const Score current{.gap = std::max(target.near - origin.far, 0.0F),
+                        .drift = std::max({target.start - origin.end,
+                                           origin.start - target.end, 0.0F})};
+    if (!best.has_value() || current.beats(best_score)) {
       best = index;
+      best_score = current;
     }
   }
   return best;
+}
+
+auto SpatialSearch::extremes(const composition::Rect& of,
+                             std::span<const composition::Rect> among) noexcept
+    -> Extremes {
+  Extremes found;
+  for (const composition::Rect& each : among) {
+    found.left = found.left && each.x >= of.x - edge_tolerance;
+    found.top = found.top && each.y >= of.y - edge_tolerance;
+    found.right =
+        found.right && each.x + each.width <= of.x + of.width + edge_tolerance;
+    found.bottom = found.bottom &&
+                   each.y + each.height <= of.y + of.height + edge_tolerance;
+  }
+  return found;
 }
 
 }

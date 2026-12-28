@@ -1072,7 +1072,8 @@ void Tree::present_scroll(NodeId id, ScrollPresentation presentation) {
       found.has_value() && found->get().scroll_presentation_ != presentation) {
     const bool moved =
         found->get().scroll_presentation_.offset != presentation.offset;
-    if (moved) {
+    if (moved ||
+        found->get().scroll_presentation_.resting != presentation.resting) {
       ++arrangement_;
     }
     found->get().scroll_presentation_ = presentation;

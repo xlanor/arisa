@@ -198,7 +198,7 @@ TEST_F(TableTest, HeadersSortByTouchAndController) {
   EXPECT_EQ((*order)->get().front().order(), structure::SortOrder::reverse);
 }
 
-TEST_F(TableTest, SingleSelectionFollowsFocusAndColumnsSteer) {
+TEST_F(TableTest, SingleSelectionWaitsForConfirmAndColumnsSteer) {
   provider::headless::HeadlessProviderFactory providers;
   auto picked = std::make_shared<
       std::optional<composition::StateHandle<std::optional<int>>>>();
@@ -214,15 +214,23 @@ TEST_F(TableTest, SingleSelectionFollowsFocusAndColumnsSteer) {
                                    TableColumn<Item>("Kind", &Item::kind))
                       .table_column_headers(composition::Visibility::hidden)
                       .frame({.width = 400.0F, .height = 300.0F}),
-                  components::Button("Side", [] {}).id("side"));
+                  components::Button("Side", [] {})
+                      .frame({.width = 80.0F, .height = 300.0F})
+                      .id("side"));
             }));
   run(providers, application, 6);
   ASSERT_TRUE(picked->has_value());
   press(providers, application, Button::dpad_down);
   run(providers, application, 4);
+  EXPECT_FALSE((*picked)->get().has_value());
+  press(providers, application, Button::a);
+  run(providers, application, 4);
   ASSERT_TRUE((*picked)->get().has_value());
   const int first = *(*picked)->get();
   press(providers, application, Button::dpad_down);
+  run(providers, application, 4);
+  EXPECT_EQ((*picked)->get(), first);
+  press(providers, application, Button::a);
   run(providers, application, 4);
   EXPECT_EQ((*picked)->get(), first + 1);
   press(providers, application, Button::dpad_right);

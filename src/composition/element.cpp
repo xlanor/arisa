@@ -1711,6 +1711,11 @@ auto Element::focus_section() && -> Element {
   return std::move(*this);
 }
 
+auto Element::focus_rows() && -> Element {
+  interactions_.edit().focus_rows = true;
+  return std::move(*this);
+}
+
 auto Element::disabled(bool is_disabled) && -> Element {
   interactions_.edit().disabled = interactions_.edit().disabled || is_disabled;
   if (!is_disabled) {
