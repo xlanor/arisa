@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 240
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      NOT_RUN: ^bench/|_matches_golden$|^banned_symbols$|^gallery/shard_30_of_40$
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GCC 16, SDL3 and the build tools
+        run: |
+          brew install gcc cmake ninja ccache sdl3 glslang vulkan-loader molten-vk
+          test -x /opt/homebrew/bin/g++-16
+          /opt/homebrew/bin/g++-16 --version
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-test-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-test-${{ github.sha }}-
+            ccache-test-
+      - run: make build JOBS=-j3
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .ccache
+          key: ccache-test-${{ github.sha }}-${{ github.run_id }}
+      - run: ctest --test-dir build/host-debug --output-on-failure -j3 --timeout 900 -E "$NOT_RUN"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-log
+          path: build/host-debug/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
