@@ -400,36 +400,6 @@ auto FocusEngine::origin() const noexcept
   return exclusive_owner_;
 }
 
-auto FocusEngine::populated(composition::NodeId section,
-                            std::optional<composition::NodeId> excluded) const
-    -> bool {
-  return std::ranges::any_of(entries_, [&](const Entry& entry) {
-    return entry.id != excluded && eligible(entry) && inside(entry.id, section);
-  });
-}
-
-auto FocusEngine::units(composition::NodeId level,
-                        std::optional<composition::NodeId> skipped,
-                        std::optional<composition::NodeId> excluded) const
-    -> std::vector<Unit> {
-  std::vector<Unit> found;
-  for (const Entry& entry : entries_) {
-    if (entry.section == level && entry.id != excluded && eligible(entry)) {
-      found.push_back(unit(entry));
-    }
-  }
-  for (const auto& [id, section] : sections_) {
-    if (section.parent == level && id != skipped && populated(id, excluded)) {
-      found.push_back(Unit{.id = id,
-                           .section = true,
-                           .frame = section.frame,
-                           .chain = section.chain,
-                           .z = section.z});
-    }
-  }
-  return found;
-}
-
 auto FocusEngine::type_select_label(const composition::Node& node)
     -> std::optional<std::string> {
   const composition::Interactions& declared = node.interactions();
@@ -566,41 +536,41 @@ auto FocusEngine::preferred(const composition::Tree& tree,
   return std::nullopt;
 }
 
-auto FocusEngine::enter(const composition::Tree& tree,
-                        composition::NodeId section, const Entry& from,
-                        composition::MoveCommandDirection direction,
-                        std::span<const Cover> lids) const
-    -> std::optional<composition::NodeId> {
-  if (const auto own = declared(
-          tree, section, true,
-          composition::DefaultFocusEvaluationPriority::user_initiated)) {
-    return own;
-  }
-  std::vector<Unit> targets;
-  std::vector<composition::Rect> frames;
-  const auto offer = [&](const Unit& unit) {
-    for (const composition::Rect& piece :
-         uncovered(tree, unit, lids, from.chain)) {
-      targets.push_back(unit);
-      frames.push_back(piece);
+auto FocusEngine::settled(const composition::Tree& tree,
+                          composition::NodeId landing) const
+    -> composition::NodeId {
+  for (const auto& [id, section] : sections_) {
+    if (!inside(landing, id) || inside(*focused_, id)) {
+      continue;
     }
-  };
-  std::ranges::for_each(units(section, std::nullopt, focused_), offer);
-  if (const auto beside =
-          SpatialSearch::nearest(from.frame, direction, frames)) {
-    const Unit& unit = targets[*beside];
-    return unit.section ? enter(tree, unit.id, from, direction, lids)
-                        : std::optional<composition::NodeId>{unit.id};
+    if (const auto own = declared(
+            tree, id, true,
+            composition::DefaultFocusEvaluationPriority::user_initiated)) {
+      return *own;
+    }
   }
-  targets.clear();
-  frames.clear();
+  return landing;
+}
+
+auto FocusEngine::fallback(const composition::Tree& tree,
+                           composition::NodeId section, const Entry& from,
+                           composition::MoveCommandDirection direction,
+                           std::span<const Cover> lids) const
+    -> std::optional<composition::NodeId> {
+  std::vector<composition::NodeId> targets;
+  std::vector<composition::Rect> frames;
   for (const Entry& entry : entries_) {
-    if (entry.id != focused_ && eligible(entry) && inside(entry.id, section)) {
-      offer(unit(entry));
+    if (!eligible(entry) || !inside(entry.id, section)) {
+      continue;
+    }
+    for (const composition::Rect& piece :
+         uncovered(tree, unit(entry), lids, from.chain)) {
+      targets.push_back(entry.id);
+      frames.push_back(piece);
     }
   }
   return SpatialSearch::closest(from.frame, direction, frames)
-      .transform([&targets](std::size_t pick) { return targets[pick].id; });
+      .transform([&targets](std::size_t pick) { return targets[pick]; });
 }
 
 auto FocusEngine::visible_inside(const composition::Tree& tree,
@@ -674,65 +644,48 @@ auto FocusEngine::advance(const composition::Tree& tree,
     return std::nullopt;
   }
   const Entry& current = entries_[*index];
-  composition::NodeId level = current.section;
-  std::optional<composition::NodeId> skipped;
-  const composition::NodeId limit = boundary();
   const std::vector<Cover> covering = lids(tree);
-  while (true) {
-    std::vector<Unit> targets;
-    const auto offer = [&](Unit unit) {
-      for (const composition::Rect& piece :
-           uncovered(tree, unit, covering, current.chain)) {
-        unit.frame = piece;
-        targets.push_back(unit);
-      }
-    };
-    for (const Unit& found : units(level, skipped, current.id)) {
-      const bool encloses =
-          found.section &&
-          std::ranges::any_of(uncovered(tree, found, covering, current.chain),
-                              [&current](const composition::Rect& piece) {
-                                return underlies(piece, current.frame);
-                              });
-      if (!encloses) {
-        offer(found);
-        continue;
-      }
-      for (const Entry& entry : entries_) {
-        if (entry.id != current.id && eligible(entry) &&
-            inside(entry.id, found.id)) {
-          offer(unit(entry));
-        }
-      }
+  std::vector<composition::NodeId> targets;
+  std::vector<SpatialSearch::Candidate> candidates;
+  const auto offer = [&](const Unit& found) {
+    for (const composition::Rect& piece :
+         uncovered(tree, found, covering, current.chain)) {
+      targets.push_back(found.id);
+      candidates.push_back(
+          SpatialSearch::Candidate{.frame = piece,
+                                   .section = found.section,
+                                   .previous = found.id == previous_});
     }
-    while (true) {
-      const std::vector<composition::Rect> frames =
-          targets | std::views::transform(&Unit::frame) |
-          std::ranges::to<std::vector>();
-      const std::optional<std::size_t> pick =
-          SpatialSearch::nearest(current.frame, direction, frames);
-      if (!pick.has_value()) {
-        break;
-      }
-      const Unit unit = targets[*pick];
-      if (!unit.section) {
-        return unit.id;
-      }
-      if (const auto landed =
-              enter(tree, unit.id, current, direction, covering)) {
-        return landed;
-      }
-      std::erase_if(targets,
-                    [&unit](const Unit& each) { return each.id == unit.id; });
+  };
+  for (const Entry& entry : entries_) {
+    if (entry.id != current.id && eligible(entry)) {
+      offer(unit(entry));
     }
-    const auto section = sections_.find(level);
-    if (level == limit || section == sections_.end() ||
-        !section->second.parent.has_value()) {
-      return std::nullopt;
-    }
-    skipped = level;
-    level = *section->second.parent;
   }
+  for (const auto& [id, section] : sections_) {
+    if (!inside(current.id, id) && inside(id, boundary())) {
+      offer(Unit{.id = id,
+                 .section = true,
+                 .frame = section.frame,
+                 .chain = section.chain,
+                 .z = section.z});
+    }
+  }
+  while (const auto pick = SpatialSearch::nearest(
+             current.frame, direction,
+             std::span<const SpatialSearch::Candidate>{candidates})) {
+    const composition::NodeId target = targets[*pick];
+    const std::optional<composition::NodeId> landing =
+        candidates[*pick].section
+            ? fallback(tree, target, current, direction, covering)
+            : std::optional<composition::NodeId>{target};
+    if (landing.has_value()) {
+      return settled(tree, *landing);
+    }
+    targets.erase(targets.begin() + static_cast<std::ptrdiff_t>(*pick));
+    candidates.erase(candidates.begin() + static_cast<std::ptrdiff_t>(*pick));
+  }
+  return std::nullopt;
 }
 
 auto FocusEngine::unit(const Entry& entry) -> Unit {
@@ -904,14 +857,6 @@ auto FocusEngine::returned() -> std::optional<composition::NodeId> {
     }
   }
   return chosen;
-}
-
-auto FocusEngine::underlies(const composition::Rect& section,
-                            const composition::Rect& from) noexcept -> bool {
-  return section.x <= from.x &&
-         section.x + section.width >= from.x + from.width &&
-         section.y <= from.y &&
-         section.y + section.height >= from.y + from.height;
 }
 
 auto FocusEngine::survivor(const Record& record, std::size_t depth) const
@@ -1205,6 +1150,7 @@ void FocusEngine::adopt(composition::Tree& tree,
       Record& record = *record_;
       if (record.node != entry.id) {
         remember(tree, entry, record.node);
+        previous_ = record.node;
       }
       record.node = entry.id;
       trace(tree, *index, record);

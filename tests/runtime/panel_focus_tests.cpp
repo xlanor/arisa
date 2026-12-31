@@ -342,6 +342,24 @@ TEST_F(PanelFocusTest, AModalClosingAfterItsOpenerWasReplacedStaysInPlace) {
   EXPECT_EQ(focused_key(application), "replacement");
 }
 
+TEST_F(PanelFocusTest, AMenuOverItsPageLetsFocusBackIn) {
+  const auto area = [](Element content, float width) {
+    return components::ZStack(std::move(content))
+        .frame({.width = width,
+                .height = 600.0F,
+                .alignment = composition::Alignment::top_leading})
+        .focus_section();
+  };
+  std::vector<Element> layers;
+  layers.push_back(area(placed(button("card", 200.0F), 260.0F, 20.0F), 600.0F));
+  layers.push_back(area(placed(button("stop", 180.0F), 10.0F, 400.0F), 220.0F));
+  provider::headless::HeadlessProviderFactory providers;
+  Application application = start(providers, corner(std::move(layers)));
+  EXPECT_EQ(focused_key(application), "card");
+  walk(providers, application, Button::dpad_left, {"stop"});
+  walk(providers, application, Button::dpad_right, {"card"});
+}
+
 TEST_F(PanelFocusTest, ABarOverAListNeverHidesItsRowsFromTheList) {
   std::vector<Element> rows;
   for (int index = 0; index < 20; ++index) {

@@ -2,15 +2,24 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
+#include <vector>
 
 namespace arisa::interaction {
 
 auto SpatialSearch::Score::beats(const Score& other) const noexcept -> bool {
-  if (std::abs(gap - other.gap) > edge_tolerance) {
+  if (gap != other.gap) {
     return gap < other.gap;
   }
-  return drift + edge_tolerance < other.drift;
+  if (section != other.section) {
+    return section;
+  }
+  if (distance != other.distance) {
+    return distance < other.distance;
+  }
+  if (previous != other.previous) {
+    return previous;
+  }
+  return start < other.start;
 }
 
 auto SpatialSearch::facing(const composition::Rect& rect,
@@ -48,26 +57,43 @@ auto SpatialSearch::qualifies(const composition::Rect& from,
 
 auto SpatialSearch::score(const composition::Rect& from,
                           composition::MoveCommandDirection direction,
-                          const composition::Rect& candidate) noexcept
-    -> Score {
+                          const Candidate& candidate) noexcept -> Score {
   const Reach origin = facing(from, direction);
-  const Reach target = facing(candidate, direction);
+  const Reach target = facing(candidate.frame, direction);
   const float shared_middle = (std::max(origin.start, target.start) +
                                std::min(origin.end, target.end)) *
                               0.5F;
   const float middle = (origin.start + origin.end) * 0.5F;
-  return Score{.gap = std::max(target.near - origin.far, 0.0F),
-               .drift = std::abs(shared_middle - middle)};
+  const float edge =
+      candidate.section ? target.far : std::max(target.near, origin.far);
+  return Score{.gap = std::round(edge - origin.far),
+               .distance = std::round(
+                   std::hypot(edge - origin.far, shared_middle - middle)),
+               .start = target.start,
+               .section = candidate.section,
+               .previous = candidate.previous};
 }
 
 auto SpatialSearch::nearest(const composition::Rect& from,
                             composition::MoveCommandDirection direction,
                             std::span<const composition::Rect> candidates)
     -> std::optional<std::size_t> {
+  std::vector<Candidate> plain;
+  plain.reserve(candidates.size());
+  for (const composition::Rect& frame : candidates) {
+    plain.push_back(Candidate{.frame = frame});
+  }
+  return nearest(from, direction, std::span<const Candidate>{plain});
+}
+
+auto SpatialSearch::nearest(const composition::Rect& from,
+                            composition::MoveCommandDirection direction,
+                            std::span<const Candidate> candidates)
+    -> std::optional<std::size_t> {
   std::optional<std::size_t> best;
   Score best_score{};
   for (std::size_t index = 0; index < candidates.size(); ++index) {
-    if (!qualifies(from, direction, candidates[index])) {
+    if (!qualifies(from, direction, candidates[index].frame)) {
       continue;
     }
     const Score current = score(from, direction, candidates[index]);
@@ -85,18 +111,23 @@ auto SpatialSearch::closest(const composition::Rect& from,
     -> std::optional<std::size_t> {
   const Reach origin = facing(from, direction);
   std::optional<std::size_t> best;
-  Score best_score{};
+  float best_gap = 0.0F;
+  float best_drift = 0.0F;
   for (std::size_t index = 0; index < candidates.size(); ++index) {
     const Reach target = facing(candidates[index], direction);
     if (target.far <= origin.far + edge_tolerance) {
       continue;
     }
-    const Score current{.gap = std::max(target.near - origin.far, 0.0F),
-                        .drift = std::max({target.start - origin.end,
-                                           origin.start - target.end, 0.0F})};
-    if (!best.has_value() || current.beats(best_score)) {
+    const float gap = std::max(target.near - origin.far, 0.0F);
+    const float drift =
+        std::max({target.start - origin.end, origin.start - target.end, 0.0F});
+    const bool nearer = std::abs(gap - best_gap) > edge_tolerance
+                            ? gap < best_gap
+                            : drift + edge_tolerance < best_drift;
+    if (!best.has_value() || nearer) {
       best = index;
-      best_score = current;
+      best_gap = gap;
+      best_drift = drift;
     }
   }
   return best;

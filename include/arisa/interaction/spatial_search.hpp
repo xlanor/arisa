@@ -20,6 +20,12 @@ class SpatialSearch {
     bool bottom{true};
   };
 
+  struct Candidate {
+    composition::Rect frame{};
+    bool section{false};
+    bool previous{false};
+  };
+
   static auto extremes(const composition::Rect& of,
                        std::span<const composition::Rect> among) noexcept
       -> Extremes;
@@ -27,6 +33,11 @@ class SpatialSearch {
   static auto nearest(const composition::Rect& from,
                       composition::MoveCommandDirection direction,
                       std::span<const composition::Rect> candidates)
+      -> std::optional<std::size_t>;
+
+  static auto nearest(const composition::Rect& from,
+                      composition::MoveCommandDirection direction,
+                      std::span<const Candidate> candidates)
       -> std::optional<std::size_t>;
 
   static auto closest(const composition::Rect& from,
@@ -48,7 +59,10 @@ class SpatialSearch {
 
   struct Score {
     float gap{0.0F};
-    float drift{0.0F};
+    float distance{0.0F};
+    float start{0.0F};
+    bool section{false};
+    bool previous{false};
 
     auto beats(const Score& other) const noexcept -> bool;
   };
@@ -59,7 +73,7 @@ class SpatialSearch {
 
   static auto score(const composition::Rect& from,
                     composition::MoveCommandDirection direction,
-                    const composition::Rect& candidate) noexcept -> Score;
+                    const Candidate& candidate) noexcept -> Score;
 };
 
 }

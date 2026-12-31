@@ -127,6 +127,46 @@ TEST_F(SpatialSearchTest, ClosestTakesTheNearestEdgeThenTheSmallestDrift) {
                    .has_value());
 }
 
+TEST_F(SpatialSearchTest, GapsWithinHalfAPointTie) {
+  const Rect from{.x = 0.0F, .y = 0.0F, .width = 300.0F, .height = 50.0F};
+  const std::array candidates{
+      Rect{.x = 0.0F, .y = 60.0F, .width = 60.0F, .height = 50.0F},
+      Rect{.x = 120.0F, .y = 60.4F, .width = 60.0F, .height = 50.0F}};
+  EXPECT_EQ(
+      SpatialSearch::nearest(from, MoveCommandDirection::down, candidates), 1U);
+}
+
+TEST_F(SpatialSearchTest, ExactTiesReturnToThePreviousItemThenTheLeadingOne) {
+  const Rect from{.x = 100.0F, .y = 0.0F, .width = 100.0F, .height = 50.0F};
+  std::array candidates{
+      SpatialSearch::Candidate{
+          .frame = {.x = 160.0F, .y = 60.0F, .width = 80.0F, .height = 50.0F}},
+      SpatialSearch::Candidate{
+          .frame = {.x = 60.0F, .y = 60.0F, .width = 80.0F, .height = 50.0F}}};
+  const auto landed = [&] {
+    return SpatialSearch::nearest(
+        from, MoveCommandDirection::down,
+        std::span<const SpatialSearch::Candidate>{candidates});
+  };
+  EXPECT_EQ(landed(), 1U);
+  candidates[0].previous = true;
+  EXPECT_EQ(landed(), 0U);
+}
+
+TEST_F(SpatialSearchTest, SectionsRankByTheirFarEdge) {
+  const Rect from{.x = 0.0F, .y = 0.0F, .width = 100.0F, .height = 50.0F};
+  const std::array candidates{
+      SpatialSearch::Candidate{
+          .frame = {.x = 0.0F, .y = 60.0F, .width = 100.0F, .height = 300.0F},
+          .section = true},
+      SpatialSearch::Candidate{
+          .frame = {.x = 0.0F, .y = 200.0F, .width = 100.0F, .height = 50.0F}}};
+  EXPECT_EQ(SpatialSearch::nearest(
+                from, MoveCommandDirection::down,
+                std::span<const SpatialSearch::Candidate>{candidates}),
+            1U);
+}
+
 TEST_F(SpatialSearchTest, OverlappingFramesStillProgress) {
   const Rect from{.x = 0.0F, .y = 0.0F, .width = 100.0F, .height = 50.0F};
   const std::vector<Rect> candidates{

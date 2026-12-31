@@ -285,14 +285,6 @@ class FocusEngine {
 
   auto boundary() const noexcept -> composition::NodeId;
 
-  auto populated(composition::NodeId section,
-                 std::optional<composition::NodeId> excluded) const -> bool;
-
-  auto units(composition::NodeId level,
-             std::optional<composition::NodeId> skipped,
-             std::optional<composition::NodeId> excluded) const
-      -> std::vector<Unit>;
-
   auto declared(const composition::Tree& tree, composition::NodeId section,
                 bool own) const -> std::optional<composition::NodeId>;
 
@@ -305,9 +297,12 @@ class FocusEngine {
                  composition::NodeId section) const
       -> std::optional<composition::NodeId>;
 
-  auto enter(const composition::Tree& tree, composition::NodeId section,
-             const Entry& from, composition::MoveCommandDirection direction,
-             std::span<const Cover> lids) const
+  auto settled(const composition::Tree& tree, composition::NodeId landing) const
+      -> composition::NodeId;
+
+  auto fallback(const composition::Tree& tree, composition::NodeId section,
+                const Entry& from, composition::MoveCommandDirection direction,
+                std::span<const Cover> lids) const
       -> std::optional<composition::NodeId>;
 
   auto first_inside(composition::NodeId container) const
@@ -360,9 +355,6 @@ class FocusEngine {
                 const composition::Rect& from) const
       -> std::optional<composition::NodeId>;
 
-  static auto underlies(const composition::Rect& section,
-                        const composition::Rect& from) noexcept -> bool;
-
   static auto overlap(const composition::Rect& left,
                       const composition::Rect& right) noexcept -> float;
 
@@ -390,6 +382,7 @@ class FocusEngine {
   void publish(composition::Tree& tree);
 
   std::optional<composition::NodeId> focused_;
+  std::optional<composition::NodeId> previous_;
   bool dormant_{false};
   bool recycled_{false};
   composition::NodeId root_{0};
